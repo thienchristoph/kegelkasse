@@ -357,13 +357,13 @@ function autoRounds() {
   });
 }
 function roundsCard(forSchrift, evId) {
-  const people = activeMembers().map(m => [m.id, openRounds(m.id)]).filter(([, r]) => r.length);
+  const people = activeMembers().map(m => m.id).concat(Object.keys(S.guests)).map(k => [k, openRounds(k)]).filter(([, r]) => r.length);
   const list = people.length ? `<ul class="entries">${people.map(([k, rs]) => { const r = rs.slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""))[0];
     return `<li><span><b>${esc(personName(k))}</b> – ${rs.length} offen <span class="mut">(${esc([...new Set(rs.map(roundLabel))].join(", "))})</span></span><span>${forSchrift ? `<button class="ok" onclick="roundDone('${r.id}','${evId || ""}')">Runde gegeben</button>` : `<button onclick="roundDel('${r.id}')">−1</button>`}</span></li>`; }).join("")}</ul>
     <p class="mut">Gesamt: ${people.reduce((a, [, rs]) => a + rs.length, 0)} offene Runden</p>` : '<p class="mut">Keine offenen Runden.</p>';
   const done = forSchrift && evId ? S.rounds.filter(r => r.done && r.doneEv === evId) : [];
   return `<div class="card"><h2>🍻 Offene Runden</h2>${list}${done.length ? `<p class="mut">Heute gegeben: ${done.map(r => `${esc(personName(r.key))} <button onclick="roundUndo('${r.id}')">Rückgängig</button>`).join(" · ")}</p>` : ""}
-  ${!forSchrift ? `<div class="row" style="margin-top:10px"><select id="rk">${activeMembers().map(m => `<option value="${m.id}">${esc(nick(m))}</option>`).join("")}</select><select id="rr"><option>Zeitung</option><option>Geburtstag</option><option>Sonstiges</option><option>Übertrag</option></select><input id="rn" class="grow" placeholder="Notiz (optional)"><input id="rc" inputmode="numeric" value="1" style="width:60px" aria-label="Anzahl"><button onclick="roundAdd()">Runde eintragen</button></div>
+  ${!forSchrift ? `<div class="row" style="margin-top:10px"><select id="rk">${activeMembers().map(m => `<option value="${m.id}">${esc(nick(m))}</option>`).join("")}${Object.entries(S.guests).sort((a, b) => a[1].localeCompare(b[1], "de")).map(([k, n]) => `<option value="${k}">${esc(n)} (Gast)</option>`).join("")}</select><select id="rr"><option>Zeitung</option><option>Geburtstag</option><option>Sonstiges</option><option>Übertrag</option></select><input id="rn" class="grow" placeholder="Notiz (optional)"><input id="rc" inputmode="numeric" value="1" style="width:60px" aria-label="Anzahl"><button onclick="roundAdd()">Runde eintragen</button></div>
   <p class="mut">Geburtstage trägt die App automatisch ein (Geburtstage pflegt der Kassierer unter „Mitglieder“).</p><p><button class="pri" onclick="makeRoundsPdf()">Runden-Liste als PDF</button></p>` : ""}</div>`;
 }
 function roundAdd() {
@@ -448,7 +448,9 @@ async function makeRoundsPdf() {
   pdf.setFont("helvetica", "bold"); pdf.setFontSize(15);
   pdf.text(`Ausstehende Runden zum ${fmtDate(date)}`, 20, 38);
   try { const img = await fetch("logo.png").then(r => r.blob()).then(b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); })); pdf.addImage(img, "PNG", 145, 18, 45, 35); } catch (e) { }
-  const rows = activeMembers().slice().sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first, "de")).map(m => [memberName(m), openRounds(m.id).length]);
+  const rows = activeMembers().map(m => [memberName(m), openRounds(m.id).length])
+    .concat(Object.entries(S.guests).filter(([k]) => openRounds(k).length).map(([k, n]) => [n, openRounds(k).length]))
+    .sort((a, b) => a[0].localeCompare(b[0], "de"));
   const x0 = 20, x1 = 120, x2 = 160; let y = 60; const rh = 8.5;
   pdf.setFillColor(217, 217, 217); pdf.rect(x0, y, x2 - x0, 13, "F");
   pdf.setFontSize(12); pdf.text("Name", x0 + 1.5, y + 6); pdf.text("Runden", (x1 + x2) / 2, y + 6, { align: "center" });
@@ -521,7 +523,7 @@ function catAdd() {
   w(setDoc(doc(db, "catalog", uid()), { name: n, amount: a ? toCents(a) : 0, free: !a, order }));
 }
 function vMitglieder() {
-  $("#main").innerHTML = `<div class="card"><h2>Mitglieder</h2><table>${S.members.slice().sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first, "de")).map(m => `<tr><td>${esc(memberName(m))}</td><td><input value="${esc(m.nick || "")}" placeholder="${esc(nick(m))}" onchange="setNick('${m.id}',this.value)" style="width:110px" aria-label="Rufname"></td><td><input value="${m.bday ? m.bday.split("-").reverse().join(".") + "." : ""}" placeholder="Geb. TT.MM." onchange="setBday('${m.id}',this.value)" style="width:105px" inputmode="numeric" aria-label="Geburtstag"></td><td class="r"><button onclick="toggleMem('${m.id}')">${m.active ? "Deaktivieren" : "Aktivieren"}</button></td></tr>`).join("")}</table>
+  $("#main").innerHTML = `<div class="card"><h2>Mitglieder</h2><table>${S.members.slice().sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first, "de")).map(m => `<tr><td>${esc(memberName(m))}</td><td><input value="${esc(m.nick || "")}" placeholder="${esc(nick(m))}" onchange="setNick('${m.id}',this.value)" style="width:110px" aria-label="Rufname"></td><td><input value="${m.bday ? m.bday.split("-").reverse().join(".") + "." : ""}" placeholder="Geb. TT.MM." onchange="setBday('${m.id}',this.value)" style="width:105px" inputmode="numeric" aria-label="Geburtstag"></td><td class="r"><button onclick="toggleMem('${m.id}')">${m.active ? "Deaktivieren" : "Aktivieren"}</button>${role === "admin" ? ` <button onclick="delMember('${m.id}')">✕</button>` : ""}</td></tr>`).join("")}</table>
   <p class="mut">Geburtstag nur mit Tag und Monat – die App trägt am Geburtstag automatisch eine Runde ein. Der Rufname wird überall in der App angezeigt (leer = erster Vorname). Im PDF steht weiterhin „Nachname, Vorname“.</p>
   <div class="row" style="margin-top:10px"><input id="ml" placeholder="Nachname" class="grow"><input id="mf" placeholder="Vorname" class="grow"><button onclick="addMem()">Hinzufügen</button></div>
   <p class="mut">Deaktivierte Mitglieder erscheinen nicht mehr an neuen Abenden und nicht im PDF.</p></div>`;
@@ -532,6 +534,11 @@ function setBday(id, v) {
   w(updateDoc(doc(db, "members", id), { bday: m ? `${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "" }));
 }
 function setNick(id, v) { w(updateDoc(doc(db, "members", id), { nick: v.trim() })); }
+function delMember(id) {
+  const used = S.ledger.some(l => l.key === id) || S.rounds.some(r => r.key === id) || S.evenings.some(e => e.entries.some(x => x.key === id) || (e.absent || {})[id]);
+  if (used) return toast("Hat schon Einträge – bitte nur deaktivieren");
+  confirmBox("Mitglied endgültig löschen?", "Löschen", () => w(deleteDoc(doc(db, "members", id))));
+}
 function toggleMem(id) { const m = S.members.find(x => x.id === id); w(updateDoc(doc(db, "members", id), { active: !m.active })); }
 function addMem() { const l = $("#ml").value.trim(), f = $("#mf").value.trim(); if (!l) return; w(setDoc(doc(db, "members", uid()), { last: l, first: f, active: true })); }
 
@@ -736,7 +743,7 @@ async function setupSeed(pins) {
 }
 
 // ---------- Start ----------
-Object.assign(window, { closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite, roundAdd, roundDone, roundUndo, roundDel, makeRoundsPdf, setBday, officeAdd, officeDel });
+Object.assign(window, { closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite, roundAdd, roundDone, roundUndo, roundDel, makeRoundsPdf, setBday, officeAdd, officeDel, delMember });
 $("#roleBtn").onclick = openLogin;
 let linkLogin = null;
 { const m = location.hash.match(/^#v-(schrift|kass)-(\d{4,})$/); if (m) { linkLogin = { r: m[1], pin: m[2], v: true }; history.replaceState(null, "", location.pathname); }
