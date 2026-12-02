@@ -91,6 +91,15 @@ td.nw,th.nw{white-space:nowrap}
 .entries li:last-child{border-bottom:0}
 .entries li>span:first-child{min-width:0}
 .entries li>span:last-child{flex:0 0 auto;display:flex;gap:6px;align-items:center}
+.bars{display:grid;gap:7px}
+.br{display:grid;grid-template-columns:minmax(64px,30%) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.br .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br .tr{background:#f0f0f3;border-radius:6px;height:10px;overflow:hidden}
+.br .fl{background:var(--red);height:100%;border-radius:6px}
+.br .bv{white-space:nowrap;text-align:right;min-width:62px;font-variant-numeric:tabular-nums}
+.br .bv small{display:block;color:var(--mut);font-size:11px;line-height:1.1}
+.bars+details{margin-top:4px}.bars+details .bars{margin-top:6px}
+@media(min-width:960px){.br{grid-template-columns:110px minmax(0,1fr) auto}}
 .bar{padding:7px 0;border-bottom:1px solid var(--line)}
 .bar:last-child{border-bottom:0}
 .bar .hd{display:flex;justify-content:space-between;gap:8px}
@@ -166,7 +175,7 @@ details summary{cursor:pointer;padding:6px 0}
 <nav id="nav"></nav>
 <main id="main"><div class="card">Lade …</div></main>
 <div id="sheet"></div>
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>

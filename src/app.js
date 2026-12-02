@@ -161,7 +161,7 @@ function tabs() {
   if (role === "schrift" || role === "admin") t.push(["abend", "Kegelabend"]);
   if (role === "praes" || role === "admin") t.push(["pruefen", "Prüfen & PDF"]);
   if (role === "kass" || role === "admin") t.push(["offen", "Offene Beträge"], ["katalog", "Katalog & Einstellungen"], ["mitglieder", "Mitglieder"]);
-  t.push(["statistik", "Statistik"]);
+  t.push(["statistik", "Statistik"], ["chronik", "Ämter"]);
   if (!isVertreter && OFFICERS.includes(role)) t.push(["vertretung", "Vertretung"]);
   if (role === "admin") t.push(["admin", "PINs"]);
   return t;
@@ -182,7 +182,7 @@ function render() {
   if (!view || !t.find(x => x[0] === view)) view = t[0][0];
   $("#nav").innerHTML = t.map(([k, l]) => `<button class="${k === view ? "sel" : ""}" onclick="go('${k}')">${l}</button>`).join("");
   $("#main").className = ["statistik", "katalog", "admin", "vertretung", "offen"].includes(view) ? "cols" : "";
-  ({ abend: vAbend, pruefen: vPruefen, offen: vOffen, katalog: vKatalog, mitglieder: vMitglieder, admin: vAdmin, vertretung: vVertretung, statistik: vStatistik })[view]();
+  ({ abend: vAbend, pruefen: vPruefen, offen: vOffen, katalog: vKatalog, mitglieder: vMitglieder, admin: vAdmin, vertretung: vVertretung, statistik: vStatistik, chronik: vChronik })[view]();
   if (isVertreter) $("#main").insertAdjacentHTML("afterbegin", `<div class="hi">Du bist als <b>Vertretung</b> für ${ROLES[role]} angemeldet. Der Zugang endet automatisch.</div>`);
 }
 
@@ -556,9 +556,14 @@ function addMem() { const l = $("#ml").value.trim(), f = $("#mf").value.trim(); 
 
 // ---------- Statistik ----------
 function setStatYear(y) { UI.statYear = y; render(); }
-function bars(rows, fmt, max) {
+function bars(rows, fmt, max, zeroLabel) {
   const m = max ?? Math.max(1, ...rows.map(r => r[1]));
-  return rows.map(([n, v, extra]) => `<div class="bar"><div class="hd"><span>${esc(n)}</span><span style="white-space:nowrap"><b>${fmt(v)}</b>${extra ? ` <span class="mut">${extra}</span>` : ""}</span></div><div class="tr"><div class="fl" style="width:${v > 0 ? Math.max(2, Math.round(v / m * 100)) : 0}%"></div></div></div>`).join("");
+  const nz = rows.filter(r => r[1] > 0), zero = rows.filter(r => !(r[1] > 0));
+  const row = ([n, v, extra]) => `<div class="br"><span class="bn">${esc(n)}</span><div class="tr"><div class="fl" style="width:${Math.max(2, Math.round(v / m * 100))}%"></div></div><span class="bv"><b>${fmt(v)}</b>${extra ? `<small>${extra}</small>` : ""}</span></div>`;
+  const N = 6;
+  return `<div class="bars">${nz.slice(0, N).map(row).join("")}</div>
+  ${nz.length > N ? `<details><summary class="mut">Alle ${nz.length} anzeigen</summary><div class="bars">${nz.slice(N).map(row).join("")}</div></details>` : ""}
+  ${zero.length && zeroLabel ? `<p class="mut" style="margin:8px 0 0">${zeroLabel}: ${zero.map(r => esc(r[0])).join(", ")}</p>` : ""}`;
 }
 function vStatistik() {
   const years = [...new Set(S.evenings.filter(e => e.status === "final").map(e => e.date.slice(0, 4)))].sort().reverse();
@@ -620,10 +625,9 @@ function vStatistik() {
       <div class="tile"><div class="k">Das sind etwa</div><div class="v">🍺 ${bier}</div><div class="mut">Bier à 2,50 €</div></div>
     </div></div>
   <div class="card full"><h2>Ehrentitel</h2><div class="tiles">${titles.join("")}</div></div>
-  <div class="card"><h2>Strafen pro Kegler</h2>${bars(ranking, eur)}</div>
-  <div class="card"><h2>Anwesenheit</h2>${bars(att, v => v + " %", 100)}</div>
+  <div class="card"><h2>Strafen pro Kegler</h2>${bars(ranking, eur, null, "Ohne Strafen")}</div>
+  <div class="card"><h2>Anwesenheit</h2>${bars(att, v => v + " %", 100, "Nicht dabei")}</div>
   <div class="card"><h2>Häufigste Strafen</h2>${bars(topCats, v => v + "×")}</div>
-  ${S.offices.length ? `<div class="card"><h2>🏛️ Ämter-Chronik</h2>${officesHtml(false)}</div>` : ""}
   <p class="mut">Grundlage: final abgeschlossene Abende, inkl. aus Papierbögen übernommener Abende. Abwesende zählen mit der Höchststrafe des Abends.</p>`;
 }
 
@@ -661,19 +665,25 @@ async function shareV(pin) {
 }
 function endV(pin) { confirmBox("Vertretung jetzt beenden? Der Vertreter wird sofort abgemeldet.", "Beenden", () => { w(deleteDoc(doc(db, "pins", pin))); toast("Vertretung beendet"); }); }
 
+// ---------- Ämter-Chronik ----------
+function vChronik() {
+  if (!loaded.offices) { $("#main").innerHTML = `<div class="card">Lade …</div>`; return; }
+  const ed = role === "admin";
+  $("#main").innerHTML = `<div class="card"><h2>🏛️ Ämter-Chronik</h2><p class="mut">Präsident, Schriftführer und Kassierer werden jedes Jahr neu gewählt und sind ein Kalenderjahr im Amt.</p>${officesHtml(ed)}</div>
+  ${ed ? `<div class="card"><h2>Eintrag hinzufügen</h2>
+  <div class="fgrid f3"><label>Amt<input id="oa" list="amtlist"></label><datalist id="amtlist">${[...new Set(["Präsident", "Schriftführer", "Kassierer", ...S.offices.map(o => o.amt)])].map(a => `<option value="${esc(a)}">`).join("")}</datalist>
+  <label>Name<input id="op" list="perslist" placeholder="Rufname"></label><datalist id="perslist">${S.members.map(m => `<option value="${esc(nick(m))}">`).join("")}</datalist>
+  <label>Jahr<input id="of" inputmode="numeric" value="${new Date().getFullYear()}"></label></div>
+  <button class="pri" onclick="officeAdd()">Eintragen</button>
+  <p class="mut">Gleiches Amt und Jahr erneut eintragen = ersetzen.</p></div>` : ""}`;
+}
+
 // ---------- Admin: PINs ----------
 async function vAdmin() {
   $("#main").innerHTML = `<div class="card"><h2>PINs ändern</h2><p class="mut">Neue PIN für eine Rolle setzen (mindestens 4 Ziffern). Die alte PIN wird sofort ungültig, wer damit angemeldet ist, wird abgemeldet.</p>
   <div class="row"><select id="pr">${Object.entries(ROLES).map(([k, r]) => `<option value="${k}">${r}</option>`).join("")}</select><input id="pn" inputmode="numeric" placeholder="Neue PIN" class="grow"><button class="pri" onclick="setPin()">Setzen</button></div></div>
   <div class="card"><h2>Per WhatsApp einladen</h2><p class="mut">Der Empfänger ist mit einem Tipp dauerhaft in der gewählten Rolle angemeldet. Der Link wirkt wie die PIN – Amtsträger-Einladungen nur direkt an die Person schicken, nicht in die Gruppe.</p>
   <div class="row"><select id="ir">${["mitglied", "schrift", "praes", "kass"].map(k => `<option value="${k}">${ROLES[k]}</option>`).join("")}</select><button class="ok" onclick="invite()">Einladung erstellen</button></div><div id="invout"></div></div>
-  ${!loaded.offices ? "" : `<div class="card full"><h2>🏛️ Ämter-Chronik pflegen</h2>
-  <div class="fgrid f3"><label>Amt<input id="oa" list="amtlist"></label><datalist id="amtlist">${[...new Set(["Präsident", "Schriftführer", "Kassierer", ...S.offices.map(o => o.amt)])].map(a => `<option value="${esc(a)}">`).join("")}</datalist>
-  <label>Name<input id="op" list="perslist" placeholder="Rufname"></label><datalist id="perslist">${S.members.map(m => `<option value="${esc(nick(m))}">`).join("")}</datalist>
-  <label>Jahr<input id="of" inputmode="numeric" value="${new Date().getFullYear()}"></label></div>
-  <button class="pri" onclick="officeAdd()">Eintragen</button>
-  <p class="mut">Jedes Amt gilt für ein Kalenderjahr. Gleiches Amt und Jahr erneut eintragen = ersetzen.</p>
-  ${officesHtml(true)}</div>`}
   <div class="card"><h2>Alle Geräte abmelden</h2><p class="mut">Meldet alle Geräte ab, z. B. beim Ämterwechsel. Du bleibst angemeldet.</p><button onclick="kickAll()">Alle anderen abmelden</button></div>`;
 }
 async function setPin() {
