@@ -358,16 +358,22 @@ function autoRounds() {
 }
 function roundsCard(forSchrift, evId) {
   const people = activeMembers().map(m => [m.id, openRounds(m.id)]).filter(([, r]) => r.length);
-  const list = people.length ? `<ul class="entries">${people.map(([k, rs]) => rs.map(r => `<li><span><b>${esc(personName(k))}</b> – ${esc(roundLabel(r))} <span class="mut">${fmtDate(r.date)}</span></span><span>${forSchrift ? `<button class="ok" onclick="roundDone('${r.id}','${evId || ""}')">Runde gegeben</button>` : `<button onclick="roundDel('${r.id}')">Löschen</button>`}</span></li>`).join("")).join("")}</ul>` : '<p class="mut">Keine offenen Runden.</p>';
+  const list = people.length ? `<ul class="entries">${people.map(([k, rs]) => { const r = rs.slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""))[0];
+    return `<li><span><b>${esc(personName(k))}</b> – ${rs.length} offen <span class="mut">(${esc([...new Set(rs.map(roundLabel))].join(", "))})</span></span><span>${forSchrift ? `<button class="ok" onclick="roundDone('${r.id}','${evId || ""}')">Runde gegeben</button>` : `<button onclick="roundDel('${r.id}')">−1</button>`}</span></li>`; }).join("")}</ul>
+    <p class="mut">Gesamt: ${people.reduce((a, [, rs]) => a + rs.length, 0)} offene Runden</p>` : '<p class="mut">Keine offenen Runden.</p>';
   const done = forSchrift && evId ? S.rounds.filter(r => r.done && r.doneEv === evId) : [];
   return `<div class="card"><h2>🍻 Offene Runden</h2>${list}${done.length ? `<p class="mut">Heute gegeben: ${done.map(r => `${esc(personName(r.key))} <button onclick="roundUndo('${r.id}')">Rückgängig</button>`).join(" · ")}</p>` : ""}
-  ${!forSchrift ? `<div class="row" style="margin-top:10px"><select id="rk">${activeMembers().map(m => `<option value="${m.id}">${esc(nick(m))}</option>`).join("")}</select><select id="rr"><option>Zeitung</option><option>Geburtstag</option><option>Sonstiges</option></select><input id="rn" class="grow" placeholder="Notiz (optional)"><button onclick="roundAdd()">Runde eintragen</button></div>
+  ${!forSchrift ? `<div class="row" style="margin-top:10px"><select id="rk">${activeMembers().map(m => `<option value="${m.id}">${esc(nick(m))}</option>`).join("")}</select><select id="rr"><option>Zeitung</option><option>Geburtstag</option><option>Sonstiges</option><option>Übertrag</option></select><input id="rn" class="grow" placeholder="Notiz (optional)"><input id="rc" inputmode="numeric" value="1" style="width:60px" aria-label="Anzahl"><button onclick="roundAdd()">Runde eintragen</button></div>
   <p class="mut">Geburtstage trägt die App automatisch ein (Geburtstage pflegt der Kassierer unter „Mitglieder“).</p><p><button class="pri" onclick="makeRoundsPdf()">Runden-Liste als PDF</button></p>` : ""}</div>`;
 }
-function roundAdd() { w(setDoc(doc(db, "rounds", uid()), { key: $("#rk").value, reason: $("#rr").value, note: $("#rn").value.trim(), date: today(), auto: false, done: false })); toast("Runde eingetragen"); }
+function roundAdd() {
+  const n = Math.max(1, Math.min(50, parseInt($("#rc").value, 10) || 1));
+  for (let i = 0; i < n; i++) w(setDoc(doc(db, "rounds", uid()), { key: $("#rk").value, reason: $("#rr").value, note: $("#rn").value.trim(), date: today(), auto: false, done: false }));
+  toast(n > 1 ? `${n} Runden eingetragen` : "Runde eingetragen"); $("#rc").value = "1";
+}
 function roundDone(id, evId) { w(updateDoc(doc(db, "rounds", id), { done: true, doneDate: today(), doneEv: evId || "" })); buzz(15); }
 function roundUndo(id) { w(updateDoc(doc(db, "rounds", id), { done: false, doneDate: "", doneEv: "" })); }
-function roundDel(id) { confirmBox("Diese Runde löschen?", "Löschen", () => w(deleteDoc(doc(db, "rounds", id)))); }
+function roundDel(id) { confirmBox("Eine offene Runde dieser Person löschen?", "Löschen", () => w(deleteDoc(doc(db, "rounds", id)))); }
 
 // ---------- Präsident ----------
 function vPruefen() {
@@ -442,16 +448,14 @@ async function makeRoundsPdf() {
   pdf.setFont("helvetica", "bold"); pdf.setFontSize(15);
   pdf.text(`Ausstehende Runden zum ${fmtDate(date)}`, 20, 38);
   try { const img = await fetch("logo.png").then(r => r.blob()).then(b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); })); pdf.addImage(img, "PNG", 145, 18, 45, 35); } catch (e) { }
-  const rows = activeMembers().slice().sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first, "de")).map(m => [memberName(m), openRounds(m.id)]);
-  const x0 = 20, x1 = 100, x2 = 160, x3 = 190; let y = 60; const rh = 8.5;
-  pdf.setFillColor(217, 217, 217); pdf.rect(x0, y, x3 - x0, 13, "F");
-  pdf.setFontSize(12); pdf.text("Name", x0 + 1.5, y + 6); pdf.text("Ausstehende Runden", x1 + 1.5, y + 6); pdf.text("Gegeben?", (x2 + x3) / 2, y + 6, { align: "center" });
-  pdf.setLineWidth(.4); pdf.rect(x0, y, x3 - x0, 13);
-  [x1, x2].forEach(x => pdf.line(x, y, x, y + 13 + rows.length * rh));
-  y += 13; pdf.setFont("helvetica", "normal"); pdf.setFontSize(10);
-  rows.forEach(([n, rs]) => { pdf.rect(x0, y, x3 - x0, rh); pdf.setFontSize(11); pdf.text(n, x0 + 1.5, y + 5.8); pdf.setFontSize(10);
-    pdf.text(rs.length ? rs.map(r => r.reason + (r.note ? " (" + r.note + ")" : "")).join(", ").slice(0, 38) : "-", x1 + 1.5, y + 5.8);
-    pdf.rect((x2 + x3) / 2 - 1.6, y + 2.6, 3.2, 3.2); y += rh; });
+  const rows = activeMembers().slice().sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first, "de")).map(m => [memberName(m), openRounds(m.id).length]);
+  const x0 = 20, x1 = 120, x2 = 160; let y = 60; const rh = 8.5;
+  pdf.setFillColor(217, 217, 217); pdf.rect(x0, y, x2 - x0, 13, "F");
+  pdf.setFontSize(12); pdf.text("Name", x0 + 1.5, y + 6); pdf.text("Runden", (x1 + x2) / 2, y + 6, { align: "center" });
+  pdf.setLineWidth(.4); pdf.rect(x0, y, x2 - x0, 13); pdf.line(x1, y, x1, y + 13 + rows.length * rh);
+  y += 13; pdf.setFont("helvetica", "normal"); pdf.setFontSize(11);
+  rows.forEach(([n, c]) => { pdf.rect(x0, y, x2 - x0, rh); pdf.text(n, x0 + 1.5, y + 5.8); pdf.text(String(c), (x1 + x2) / 2, y + 6.2, { align: "center" }); y += rh; });
+  pdf.text("Gesamt:", x0 + 1.5, y + 12); pdf.text(String(rows.reduce((a, r) => a + r[1], 0)), (x1 + x2) / 2, y + 12, { align: "center" });
   const name = `${date.replace(/-/g, "_")}_Ausstehende_Runden.pdf`;
   const blob = pdf.output("blob"), file = new File([blob], name, { type: "application/pdf" }), url = URL.createObjectURL(blob);
   const canShare = navigator.canShare && navigator.canShare({ files: [file] });
