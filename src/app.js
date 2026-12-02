@@ -160,7 +160,8 @@ function tabs() {
   const t = [];
   if (role === "schrift" || role === "admin") t.push(["abend", "Kegelabend"]);
   if (role === "praes" || role === "admin") t.push(["pruefen", "Prüfen & PDF"]);
-  if (role === "kass" || role === "admin") t.push(["offen", "Offene Beträge"], ["katalog", "Katalog & Einstellungen"], ["mitglieder", "Mitglieder"]);
+  if (role === "kass" || role === "admin") t.push(["offen", "Offene Beträge"], ["katalog", "Katalog & Einstellungen"]);
+  if (role === "admin") t.push(["mitglieder", "Mitglieder"]);
   t.push(["statistik", "Statistik"], ["chronik", "Ämter"]);
   if (!isVertreter && OFFICERS.includes(role)) t.push(["vertretung", "Vertretung"]);
   if (role === "admin") t.push(["admin", "PINs"]);
