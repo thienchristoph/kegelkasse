@@ -534,6 +534,12 @@ function setBday(id, v) {
   w(updateDoc(doc(db, "members", id), { bday: m ? `${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "" }));
 }
 function setNick(id, v) { w(updateDoc(doc(db, "members", id), { nick: v.trim() })); }
+async function cleanGuests() {
+  const used = k => S.ledger.some(l => l.key === k) || S.rounds.some(r => r.key === k) || S.evenings.some(e => e.guests.some(g => g.key === k) || e.entries.some(x => x.key === k));
+  const del = Object.keys(S.guests).filter(k => !used(k));
+  for (const k of del) await deleteDoc(doc(db, "guests", k));
+  return del;
+}
 function delMember(id) {
   const used = S.ledger.some(l => l.key === id) || S.rounds.some(r => r.key === id) || S.evenings.some(e => e.entries.some(x => x.key === id) || (e.absent || {})[id]);
   if (used) return toast("Hat schon Einträge – bitte nur deaktivieren");
@@ -743,7 +749,7 @@ async function setupSeed(pins) {
 }
 
 // ---------- Start ----------
-Object.assign(window, { closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite, roundAdd, roundDone, roundUndo, roundDel, makeRoundsPdf, setBday, officeAdd, officeDel, delMember });
+Object.assign(window, { closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite, roundAdd, roundDone, roundUndo, roundDel, makeRoundsPdf, setBday, officeAdd, officeDel, delMember, cleanGuests });
 $("#roleBtn").onclick = openLogin;
 let linkLogin = null;
 { const m = location.hash.match(/^#v-(schrift|kass)-(\d{4,})$/); if (m) { linkLogin = { r: m[1], pin: m[2], v: true }; history.replaceState(null, "", location.pathname); }
