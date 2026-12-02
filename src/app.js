@@ -668,7 +668,7 @@ async function vAdmin() {
   <div class="card"><h2>Per WhatsApp einladen</h2><p class="mut">Der Empfänger ist mit einem Tipp dauerhaft in der gewählten Rolle angemeldet. Der Link wirkt wie die PIN – Amtsträger-Einladungen nur direkt an die Person schicken, nicht in die Gruppe.</p>
   <div class="row"><select id="ir">${["mitglied", "schrift", "praes", "kass"].map(k => `<option value="${k}">${ROLES[k]}</option>`).join("")}</select><button class="ok" onclick="invite()">Einladung erstellen</button></div><div id="invout"></div></div>
   ${!loaded.offices ? "" : `<div class="card full"><h2>🏛️ Ämter-Chronik pflegen</h2>
-  <div class="fgrid f3"><label>Amt<input id="oa" list="amtlist" placeholder="Präsident"></label><datalist id="amtlist">${[...new Set(["Präsident", "Schriftführer", "Kassierer", ...S.offices.map(o => o.amt)])].map(a => `<option value="${esc(a)}">`).join("")}</datalist>
+  <div class="fgrid f3"><label>Amt<input id="oa" list="amtlist"></label><datalist id="amtlist">${[...new Set(["Präsident", "Schriftführer", "Kassierer", ...S.offices.map(o => o.amt)])].map(a => `<option value="${esc(a)}">`).join("")}</datalist>
   <label>Name<input id="op" list="perslist" placeholder="Rufname"></label><datalist id="perslist">${S.members.map(m => `<option value="${esc(nick(m))}">`).join("")}</datalist>
   <label>Jahr<input id="of" inputmode="numeric" value="${new Date().getFullYear()}"></label></div>
   <button class="pri" onclick="officeAdd()">Eintragen</button>

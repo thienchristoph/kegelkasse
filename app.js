@@ -294,7 +294,7 @@ end`};e.events.push(["putFont",function(a){(function(s){var o=s.font,A=s.out,c=s
   <div class="card"><h2>Per WhatsApp einladen</h2><p class="mut">Der Empf\xE4nger ist mit einem Tipp dauerhaft in der gew\xE4hlten Rolle angemeldet. Der Link wirkt wie die PIN \u2013 Amtstr\xE4ger-Einladungen nur direkt an die Person schicken, nicht in die Gruppe.</p>
   <div class="row"><select id="ir">${["mitglied","schrift","praes","kass"].map(r=>`<option value="${r}">${Mo[r]}</option>`).join("")}</select><button class="ok" onclick="invite()">Einladung erstellen</button></div><div id="invout"></div></div>
   ${TA.offices?`<div class="card full"><h2>\u{1F3DB}\uFE0F \xC4mter-Chronik pflegen</h2>
-  <div class="fgrid f3"><label>Amt<input id="oa" list="amtlist" placeholder="Pr\xE4sident"></label><datalist id="amtlist">${[...new Set(["Pr\xE4sident","Schriftf\xFChrer","Kassierer",...ht.offices.map(r=>r.amt)])].map(r=>`<option value="${gr(r)}">`).join("")}</datalist>
+  <div class="fgrid f3"><label>Amt<input id="oa" list="amtlist"></label><datalist id="amtlist">${[...new Set(["Pr\xE4sident","Schriftf\xFChrer","Kassierer",...ht.offices.map(r=>r.amt)])].map(r=>`<option value="${gr(r)}">`).join("")}</datalist>
   <label>Name<input id="op" list="perslist" placeholder="Rufname"></label><datalist id="perslist">${ht.members.map(r=>`<option value="${gr(IA(r))}">`).join("")}</datalist>
   <label>Jahr<input id="of" inputmode="numeric" value="${new Date().getFullYear()}"></label></div>
   <button class="pri" onclick="officeAdd()">Eintragen</button>
