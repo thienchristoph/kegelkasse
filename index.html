@@ -100,6 +100,7 @@ td.nw,th.nw{white-space:nowrap}
 .br .bv small{display:block;color:var(--mut);font-size:11px;line-height:1.1}
 .bars+details{margin-top:4px}.bars+details .bars{margin-top:6px}
 @media(min-width:960px){.br{grid-template-columns:110px minmax(0,1fr) auto}}
+.bars.w .br{grid-template-columns:minmax(0,1.3fr) minmax(50px,1fr) auto}.bars.w .bn{white-space:normal;line-height:1.25}
 .bar{padding:7px 0;border-bottom:1px solid var(--line)}
 .bar:last-child{border-bottom:0}
 .bar .hd{display:flex;justify-content:space-between;gap:8px}
@@ -175,7 +176,7 @@ details summary{cursor:pointer;padding:6px 0}
 <nav id="nav"></nav>
 <main id="main"><div class="card">Lade …</div></main>
 <div id="sheet"></div>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>

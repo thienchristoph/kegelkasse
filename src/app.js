@@ -556,13 +556,13 @@ function addMem() { const l = $("#ml").value.trim(), f = $("#mf").value.trim(); 
 
 // ---------- Statistik ----------
 function setStatYear(y) { UI.statYear = y; render(); }
-function bars(rows, fmt, max, zeroLabel) {
+function bars(rows, fmt, max, zeroLabel, cls) {
   const m = max ?? Math.max(1, ...rows.map(r => r[1]));
   const nz = rows.filter(r => r[1] > 0), zero = rows.filter(r => !(r[1] > 0));
   const row = ([n, v, extra]) => `<div class="br"><span class="bn">${esc(n)}</span><div class="tr"><div class="fl" style="width:${Math.max(2, Math.round(v / m * 100))}%"></div></div><span class="bv"><b>${fmt(v)}</b>${extra ? `<small>${extra}</small>` : ""}</span></div>`;
-  const N = 6;
-  return `<div class="bars">${nz.slice(0, N).map(row).join("")}</div>
-  ${nz.length > N ? `<details><summary class="mut">Alle ${nz.length} anzeigen</summary><div class="bars">${nz.slice(N).map(row).join("")}</div></details>` : ""}
+  const N = nz.length > 8 ? 6 : 8;
+  return `<div class="bars ${cls || ""}">${nz.slice(0, N).map(row).join("")}</div>
+  ${nz.length > N ? `<details><summary class="mut">Alle ${nz.length} anzeigen</summary><div class="bars ${cls || ""}">${nz.slice(N).map(row).join("")}</div></details>` : ""}
   ${zero.length && zeroLabel ? `<p class="mut" style="margin:8px 0 0">${zeroLabel}: ${zero.map(r => esc(r[0])).join(", ")}</p>` : ""}`;
 }
 function vStatistik() {
@@ -627,7 +627,7 @@ function vStatistik() {
   <div class="card full"><h2>Ehrentitel</h2><div class="tiles">${titles.join("")}</div></div>
   <div class="card"><h2>Strafen pro Kegler</h2>${bars(ranking, eur, null, "Ohne Strafen")}</div>
   <div class="card"><h2>Anwesenheit</h2>${bars(att, v => v + " %", 100, "Nicht dabei")}</div>
-  <div class="card"><h2>Häufigste Strafen</h2>${bars(topCats, v => v + "×")}</div>
+  <div class="card"><h2>Häufigste Strafen</h2>${bars(topCats, v => v + "×", null, "", "w")}</div>
   <p class="mut">Grundlage: final abgeschlossene Abende, inkl. aus Papierbögen übernommener Abende. Abwesende zählen mit der Höchststrafe des Abends.</p>`;
 }
 
