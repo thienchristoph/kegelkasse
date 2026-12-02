@@ -664,7 +664,8 @@ async function vAdmin() {
   ${!loaded.offices ? "" : `<div class="card"><h2>🏛️ Ämter-Chronik pflegen</h2>
   <div class="row"><input id="oa" list="amtlist" placeholder="Amt" style="width:150px"><datalist id="amtlist">${[...new Set(["Präsident", "Schriftführer", "Kassierer", ...S.offices.map(o => o.amt)])].map(a => `<option value="${esc(a)}">`).join("")}</datalist>
   <input id="op" list="perslist" placeholder="Name" class="grow"><datalist id="perslist">${S.members.map(m => `<option value="${esc(nick(m))}">`).join("")}</datalist>
-  <input id="of" inputmode="numeric" placeholder="von (Jahr)" style="width:100px"><input id="ot" inputmode="numeric" placeholder="bis (leer = heute)" style="width:130px"><button onclick="officeAdd()">Eintragen</button></div>
+  <input id="of" inputmode="numeric" placeholder="Jahr" value="${new Date().getFullYear()}" style="width:80px"><button onclick="officeAdd()">Eintragen</button></div>
+  <p class="mut" style="margin:4px 0 0">Jedes Amt gilt für ein Kalenderjahr. Gleiches Amt und Jahr erneut eintragen = ersetzen.</p>
   ${officesHtml(true)}</div>`}
   <div class="card"><h2>Alle Geräte abmelden</h2><p class="mut">Meldet alle Geräte ab, z. B. beim Ämterwechsel. Du bleibst angemeldet.</p><button onclick="kickAll()">Alle anderen abmelden</button></div>`;
 }
@@ -677,16 +678,19 @@ async function setPin() {
     b.set(doc(db, "pins", p), { role: r }); await b.commit(); $("#pn").value = ""; toast(`PIN für ${ROLES[r]} geändert`);
   } catch (e) { console.error(e); toast("Fehler beim Speichern"); }
 }
+function offYear(o) { return String(o.year || o.from || ""); }
 function officesHtml(edit) {
   if (!S.offices.length) return '<p class="mut">Noch keine Einträge.</p>';
-  const order = ["Präsident", "Schriftführer", "Kassierer"];
+  const order = ["Präsident", "Schriftführer", "Kassierer"], cy = String(new Date().getFullYear());
   const amts = [...new Set(S.offices.map(o => o.amt))].sort((a, b) => ((order.indexOf(a) + 1) || 99) - ((order.indexOf(b) + 1) || 99) || a.localeCompare(b, "de"));
-  return amts.map(a => `<h3 style="margin:12px 0 4px;font-size:15px">${esc(a)}</h3><table>${S.offices.filter(o => o.amt === a).sort((x, y) => (y.from || "").localeCompare(x.from || "")).map(o => `<tr><td>${esc(o.name)}${!o.to ? ' <span class="pill final">aktuell</span>' : ""}</td><td class="r" style="white-space:nowrap">${esc(o.from || "?")} – ${esc(o.to || "heute")}</td>${edit ? `<td class="r"><button onclick="officeDel('${o.id}')">✕</button></td>` : ""}</tr>`).join("")}</table>`).join("");
+  return amts.map(a => `<h3 style="margin:12px 0 4px;font-size:15px">${esc(a)}</h3><table>${S.offices.filter(o => o.amt === a).sort((x, y) => offYear(y).localeCompare(offYear(x))).map(o => `<tr><td class="r" style="width:60px">${esc(offYear(o) || "?")}</td><td>${esc(o.name)}${offYear(o) === cy ? ' <span class="pill final">aktuell</span>' : offYear(o) > cy ? ' <span class="pill">kommend</span>' : ""}</td>${edit ? `<td class="r"><button onclick="officeDel('${o.id}')">✕</button></td>` : ""}</tr>`).join("")}</table>`).join("");
 }
 function officeAdd() {
-  const amt = $("#oa").value.trim(), name = $("#op").value.trim(), from = $("#of").value.trim(), to = $("#ot").value.trim();
+  const amt = $("#oa").value.trim(), name = $("#op").value.trim(), year = $("#of").value.trim();
   if (!amt || !name) return toast("Amt und Name angeben");
-  w(setDoc(doc(db, "offices", uid()), { amt, name, from, to })); $("#op").value = ""; $("#of").value = ""; $("#ot").value = "";
+  if (!/^\d{4}$/.test(year)) return toast("Jahr vierstellig angeben, z. B. 2026");
+  const ex = S.offices.find(o => o.amt.toLowerCase() === amt.toLowerCase() && offYear(o) === year);
+  w(setDoc(doc(db, "offices", ex ? ex.id : uid()), { amt: ex ? ex.amt : amt, name, year })); $("#op").value = "";
 }
 function officeDel(id) { confirmBox("Diesen Eintrag aus der Chronik löschen?", "Löschen", () => w(deleteDoc(doc(db, "offices", id)))); }
 async function invite() {
