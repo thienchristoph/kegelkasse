@@ -166,7 +166,27 @@ function tabs() {
   if (role === "admin") t.push(["admin", "PINs"]);
   return t;
 }
-function go(v) { view = v; editEvening = null; render(); }
+function go(v) { view = v; editEvening = null; closeSheet(); render(); window.scrollTo(0, 0); }
+const ICONS = { abend: "🎳", pruefen: "✅", offen: "💶", katalog: "⚙️", mitglieder: "👥", statistik: "📊", chronik: "🏛️", vertretung: "🔁", admin: "🔑" };
+const SHORT = { abend: "Abend", pruefen: "Prüfen", offen: "Kasse", katalog: "Einstellungen", mitglieder: "Mitglieder", statistik: "Statistik", chronik: "Ämter", vertretung: "Vertretung", admin: "PINs" };
+const PRIO = ["abend", "pruefen", "offen", "statistik", "mitglieder", "chronik", "katalog", "vertretung", "admin"];
+function tabSplit(t) {
+  if (t.length <= 5) return { main: t, more: [] };
+  const keys = t.map(x => x[0]).sort((a, b) => PRIO.indexOf(a) - PRIO.indexOf(b));
+  const main = keys.slice(0, 4);
+  return { main: t.filter(x => main.includes(x[0])).sort((a, b) => PRIO.indexOf(a[0]) - PRIO.indexOf(b[0])), more: t.filter(x => !main.includes(x[0])) };
+}
+function tabBtn(k, l, sel, on) { return `<button class="${sel ? "sel" : ""}" onclick="${on}"><span class="ti">${ICONS[k] || "•"}</span><span class="tl">${l}</span></button>`; }
+function renderTabbar(t) {
+  const { main, more } = tabSplit(t);
+  const inMore = more.some(x => x[0] === view);
+  $("#tabbar").innerHTML = main.map(([k]) => tabBtn(k, SHORT[k], k === view, `go('${k}')`)).join("") + (more.length ? `<button class="${inMore ? "sel" : ""}" onclick="moreMenu()"><span class="ti">☰</span><span class="tl">${inMore ? SHORT[view] : "Mehr"}</span></button>` : "");
+}
+function moreMenu() {
+  const { more } = tabSplit(tabs());
+  sheet(`<h2>Mehr</h2><div class="morelist">${more.map(([k, l]) => `<button class="${k === view ? "sel" : ""}" onclick="go('${k}')"><span class="ti">${ICONS[k]}</span>${l}</button>`).join("")}</div>
+  <p><button onclick="closeSheet()" style="width:100%">Schließen</button></p>`);
+}
 let wantRender = false;
 function renderSafe() { if (lp) { wantRender = true; return; } render(); }
 function render() {
@@ -174,13 +194,14 @@ function render() {
   $("#roleBtn").textContent = role ? ROLES[role] + " ▾" : "Anmelden";
   const t = tabs();
   if (!role) {
-    $("#nav").innerHTML = ""; $("#main").className = "";
+    $("#nav").innerHTML = ""; $("#tabbar").innerHTML = ""; $("#main").className = "";
     $("#main").innerHTML = `<div class="card"><h2>Kegelkasse KC Red Snapper</h2><p>Oben rechts mit Rolle und PIN anmelden.</p><p class="mut">Ablauf: Schriftführer erfasst den Abend und schließt ihn im Entwurf ab → Präsident prüft, schließt final ab und erstellt das PDF → Kassierer hakt Zahlungen ab.</p></div>`;
     return;
   }
   if (!loaded.evenings || !loaded.members) { $("#main").innerHTML = `<div class="card">Lade Daten …</div>`; return; }
   if (!view || !t.find(x => x[0] === view)) view = t[0][0];
   $("#nav").innerHTML = t.map(([k, l]) => `<button class="${k === view ? "sel" : ""}" onclick="go('${k}')">${l}</button>`).join("");
+  renderTabbar(t);
   $("#main").className = ["statistik", "katalog", "admin", "vertretung", "offen"].includes(view) ? "cols" : "";
   ({ abend: vAbend, pruefen: vPruefen, offen: vOffen, katalog: vKatalog, mitglieder: vMitglieder, admin: vAdmin, vertretung: vVertretung, statistik: vStatistik, chronik: vChronik })[view]();
   if (isVertreter) $("#main").insertAdjacentHTML("afterbegin", `<div class="hi">Du bist als <b>Vertretung</b> für ${ROLES[role]} angemeldet. Der Zugang endet automatisch.</div>`);
@@ -780,7 +801,7 @@ async function setupSeed(pins) {
 }
 
 // ---------- Start ----------
-Object.assign(window, { closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite, roundAdd, roundDone, roundUndo, roundDel, makeRoundsPdf, setBday, officeAdd, officeDel, delMember, cleanGuests });
+Object.assign(window, { moreMenu, closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite, roundAdd, roundDone, roundUndo, roundDel, makeRoundsPdf, setBday, officeAdd, officeDel, delMember, cleanGuests });
 $("#roleBtn").onclick = openLogin;
 let linkLogin = null;
 { const m = location.hash.match(/^#v-(schrift|kass)-(\d{4,})$/); if (m) { linkLogin = { r: m[1], pin: m[2], v: true }; history.replaceState(null, "", location.pathname); }
