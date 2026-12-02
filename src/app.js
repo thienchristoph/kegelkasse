@@ -488,14 +488,15 @@ function addStart() { const a = toCents($("#sa").value); if (!a) return; w(setDo
 function vKatalog() {
   const v = c => (c / 100).toFixed(2).replace(".", ",");
   $("#main").innerHTML = `<div class="card"><h2>Einstellungen</h2>
-  <div class="fgrid"><label>Kegelbeitrag je Abend (€)<input id="sb" inputmode="decimal" value="${v(S.settings.beitrag)}"></label>
-  <label>Extrastrafe, nicht gezahlt (€)<input id="se" inputmode="decimal" value="${v(S.settings.extra)}"></label>
-  <label class="wide">IBAN<input id="si" value="${esc(S.settings.iban)}"></label><label>BIC<input id="sc" value="${esc(S.settings.bic)}"></label></div>
-  <div class="fgrid"><label>Nächster Kegeltermin<input type="date" id="sd" value="${nextDate()}"></label><label>Rhythmus (Tage)<input id="sr" inputmode="numeric" value="${S.settings.rhythm || 28}"></label><label>Beginn<input type="time" id="st" value="${esc(S.settings.start || "20:00")}"></label></div>
+  <div class="fgrid"><label>Beitrag je Abend (€)<input id="sb" inputmode="decimal" value="${v(S.settings.beitrag)}"></label>
+  <label>Extrastrafe (€)<input id="se" inputmode="decimal" value="${v(S.settings.extra)}"></label>
+  <label class="wide">IBAN<input id="si" value="${esc(S.settings.iban)}"></label><label class="wide">BIC<input id="sc" value="${esc(S.settings.bic)}"></label>
+  <label class="wide">Nächster Kegeltermin<input type="date" id="sd" value="${nextDate()}"></label><label>Beginn<input type="time" id="st" value="${esc(S.settings.start || "20:00")}"></label><label>Rhythmus (Tage)<input id="sr" inputmode="numeric" value="${S.settings.rhythm || 28}"></label></div>
+  <p class="mut">Extrastrafe = Aufschlag für alle, die bis zum nächsten finalen Abschluss nicht gezahlt haben.</p>
   <button class="pri" onclick="saveSettings()">Speichern</button></div>
   <div class="card"><h2>Datensicherung</h2><p class="mut">Lädt alle Daten als Excel-Datei herunter: Mitglieder, Strafenkatalog, alle Abende mit jeder einzelnen Strafe, Buchungen und Einstellungen. Am besten nach jedem Kegelabend einmal sichern.</p><button onclick="exportXlsx()">Excel-Sicherung herunterladen</button></div>
   <div class="card"><h2>Strafenkatalog</h2><div class="list">
-  ${S.catalog.map(c => `<div class="crow"><input value="${esc(c.name)}" onchange="catSet('${c.id}','name',this.value)" aria-label="Strafe">${c.free ? '<span class="mut fr">frei</span>' : `<input class="amt" inputmode="decimal" value="${v(c.amount)}" onchange="catSet('${c.id}','amount',this.value)" aria-label="Betrag">`}<button class="x" onclick="catDel('${c.id}')" aria-label="Entfernen">✕</button></div>`).join("")}</div>
+  ${S.catalog.map(c => `<div class="crow"><input class="nm" value="${esc(c.name)}" onchange="catSet('${c.id}','name',this.value)" aria-label="Strafe">${c.free ? '<span class="mut fr">frei</span>' : `<input class="amt" inputmode="decimal" value="${v(c.amount)}" onchange="catSet('${c.id}','amount',this.value)" aria-label="Betrag">`}<button class="x" onclick="catDel('${c.id}')" aria-label="Entfernen">✕</button></div>`).join("")}</div>
   <div class="row" style="margin-top:12px"><input id="cn" class="grow" placeholder="Neue Strafe"><input id="ca" inputmode="decimal" placeholder="€ (leer = frei)" style="width:130px"><button onclick="catAdd()">Hinzufügen</button></div></div>`;
 }
 function exportXlsx() {
@@ -667,7 +668,7 @@ async function vAdmin() {
   <div class="card"><h2>Per WhatsApp einladen</h2><p class="mut">Der Empfänger ist mit einem Tipp dauerhaft in der gewählten Rolle angemeldet. Der Link wirkt wie die PIN – Amtsträger-Einladungen nur direkt an die Person schicken, nicht in die Gruppe.</p>
   <div class="row"><select id="ir">${["mitglied", "schrift", "praes", "kass"].map(k => `<option value="${k}">${ROLES[k]}</option>`).join("")}</select><button class="ok" onclick="invite()">Einladung erstellen</button></div><div id="invout"></div></div>
   ${!loaded.offices ? "" : `<div class="card full"><h2>🏛️ Ämter-Chronik pflegen</h2>
-  <div class="fgrid"><label>Amt<input id="oa" list="amtlist" placeholder="z. B. Präsident"></label><datalist id="amtlist">${[...new Set(["Präsident", "Schriftführer", "Kassierer", ...S.offices.map(o => o.amt)])].map(a => `<option value="${esc(a)}">`).join("")}</datalist>
+  <div class="fgrid f3"><label>Amt<input id="oa" list="amtlist" placeholder="Präsident"></label><datalist id="amtlist">${[...new Set(["Präsident", "Schriftführer", "Kassierer", ...S.offices.map(o => o.amt)])].map(a => `<option value="${esc(a)}">`).join("")}</datalist>
   <label>Name<input id="op" list="perslist" placeholder="Rufname"></label><datalist id="perslist">${S.members.map(m => `<option value="${esc(nick(m))}">`).join("")}</datalist>
   <label>Jahr<input id="of" inputmode="numeric" value="${new Date().getFullYear()}"></label></div>
   <button class="pri" onclick="officeAdd()">Eintragen</button>
@@ -692,13 +693,13 @@ function officesHtml(edit) {
   const years = [...new Set(S.offices.map(offYear).filter(Boolean))].sort().reverse();
   const cell = (a, y) => { const o = S.offices.find(x => x.amt === a && offYear(x) === y);
     if (!o) return '<span class="none">–</span>';
-    return edit ? `<span class="cell"><span>${esc(o.name)}</span><button class="x" onclick="officeDel('${o.id}')" aria-label="Löschen">✕</button></span>` : esc(o.name); };
+    return edit ? `<button class="del" onclick="officeDel('${o.id}')" title="Antippen zum Löschen">${esc(o.name)}</button>` : esc(o.name); };
   const short = a => ({ "Schriftführer": "Schriftf." })[a] || a;
   const cnt = {}; S.offices.forEach(o => { if (offYear(o) <= cy) cnt[o.name] = (cnt[o.name] || 0) + 1; });
   const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3);
   return `<div class="tbl"><table class="chron"><tr><th>Jahr</th>${amts.map(a => `<th>${esc(short(a))}</th>`).join("")}</tr>
   ${years.map(y => `<tr class="${y === cy ? "cur" : y > cy ? "fut" : ""}"><td>${y}</td>${amts.map(a => `<td>${cell(a, y)}</td>`).join("")}</tr>`).join("")}</table></div>
-  <div class="legend mut"><span><span class="pill final">${cy}</span> amtierender Vorstand</span>${years.some(y => y > cy) ? "<span>grau = bereits gewählt</span>" : ""}</div>
+  <div class="legend mut"><span><span class="pill final">${cy}</span> amtierender Vorstand</span>${years.some(y => y > cy) ? "<span>grau = bereits gewählt</span>" : ""}${edit ? "<span>Namen antippen = Eintrag löschen</span>" : ""}</div>
   ${!edit && top.length ? `<p class="mut" style="margin:10px 0 0">Meiste Amtsjahre: ${top.map(([n, c]) => `<b style="color:var(--ink)">${esc(n)}</b> ${c}×`).join(" · ")}</p>` : ""}`;
 }
 function officeAdd() {

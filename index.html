@@ -50,10 +50,11 @@ a{color:inherit}
 .grow{flex:1 1 140px}
 input,select{font:inherit;padding:10px 12px;border:1px solid #d6d6dc;border-radius:12px;min-width:0;max-width:100%;background:#fff;color:var(--ink);min-height:44px}
 input:focus,select:focus{outline:2px solid var(--red);outline-offset:-1px;border-color:transparent}
-label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut);min-width:0}
+label{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;font-size:13px;color:var(--mut);min-width:0}
 label input,label select{width:100%;color:var(--ink);font-size:16px}
-.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-bottom:12px}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .fgrid .wide{grid-column:1/-1}
+@media(min-width:960px){.fgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.fgrid .wide{grid-column:span 2}main.cols .fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}main.cols .fgrid .wide{grid-column:1/-1}}
 .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .cat{text-align:left;padding:12px;min-height:70px;position:relative;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:14px}
 .cat small{display:block;color:var(--mut);margin-top:2px}
@@ -98,12 +99,14 @@ td.nw,th.nw{white-space:nowrap}
 /* Mitglieder / Katalog als Listen */
 .list>div{display:grid;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .list>div:last-child{border-bottom:0}
-.mrow{grid-template-columns:1fr 1fr;grid-template-areas:"n n" "a b" "c c"}
+.mrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"n c" "a b"}
 .mrow .n{grid-area:n;font-weight:600}.mrow .n small{display:block;font-weight:400}
 .mrow .a{grid-area:a}.mrow .b{grid-area:b}.mrow .c{grid-area:c;display:flex;gap:6px;justify-content:flex-end}
 .mrow input{width:100%}
 @media(min-width:640px){.mrow{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 110px auto;grid-template-areas:"n a b c"}}
-.crow{grid-template-columns:minmax(0,1fr) 84px 36px}
+.crow{grid-template-columns:minmax(0,1fr) 84px 36px;grid-template-areas:"n a x"}
+.crow .nm{grid-area:n}.crow .amt,.crow .fr{grid-area:a}.crow .x{grid-area:x}
+@media(max-width:480px){.crow{grid-template-areas:"n n n" ". a x";row-gap:6px}}
 .crow input{width:100%}
 .crow .fr{text-align:right;padding-right:12px}
 .crow input.amt{text-align:right}
@@ -114,8 +117,9 @@ td.nw,th.nw{white-space:nowrap}
 .chron tr.cur td:first-child{color:var(--ok);border-radius:8px 0 0 8px}
 .chron tr.cur td:last-child{border-radius:0 8px 8px 0}
 .chron tr.fut td{color:var(--mut)}
-.chron .cell{display:flex;align-items:center;justify-content:space-between;gap:4px}
-.chron .cell button.x{width:28px;min-height:28px;font-size:13px}
+.chron button.del{all:unset;cursor:pointer;border-bottom:1px dashed #c4c4c8}
+.chron button.del:hover{color:var(--red);border-color:var(--red)}
+.fgrid.f3,main.cols .fgrid.f3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 84px}
 .chron .none{color:#c4c4c8}
 .legend{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap}
 /* Desktop: Karten zweispaltig */
@@ -160,7 +164,7 @@ details summary{cursor:pointer;padding:6px 0}
 <nav id="nav"></nav>
 <main id="main"><div class="card">Lade …</div></main>
 <div id="sheet"></div>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
