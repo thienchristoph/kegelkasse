@@ -260,7 +260,7 @@ function renderEvening(ev) {
   const gname = $("#gname") ? $("#gname").value : "";
   $("#main").innerHTML = `<div class="card"><div class="row"><h2 class="grow" style="margin:0">Abend ${fmtDate(ev.date)} · ${esc(ev.time || "")}</h2><span class="pill ${ev.status}">${ev.status === "entwurf" ? "Entwurf" : ev.status}</span></div>
     <div class="hi">Höchststrafe heute: <b>${eur(mx)}</b> – zahlen alle Abwesenden zusätzlich zum Beitrag von ${eur(S.settings.beitrag)}.</div>
-    <div class="row" style="margin-bottom:10px"><button class="${mode === "raster" ? "sel" : ""}" onclick="setMode('raster')">Raster (Tablet)</button><button class="${mode === "kegler" ? "sel" : ""}" onclick="setMode('kegler')">Aktiver Kegler (Handy)</button></div>
+    <div class="seg"><button class="${mode === "raster" ? "sel" : ""}" onclick="setMode('raster')">Raster (Tablet)</button><button class="${mode === "kegler" ? "sel" : ""}" onclick="setMode('kegler')">Einzeln (Handy)</button></div>
     ${!pres.length ? '<p class="mut">Niemand anwesend.</p>' : mode === "raster" ? gridHtml(ev, pres, editable) : keglerHtml(ev, pres, editable)}
   </div>
   <div class="card"><h2>Anwesenheit</h2><p class="mut">Antippen schaltet um zwischen anwesend und abwesend.</p>

@@ -164,6 +164,9 @@ table.grid{border-collapse:separate;border-spacing:0;font-size:14px;width:max-co
 details summary{cursor:pointer;padding:6px 0}
 #undo{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#111;color:#fff;border-radius:14px;padding:6px 6px 6px 14px;display:flex;gap:10px;align-items:center;z-index:20;font-size:15px;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 #undo button{background:#3a3a3c;color:#fff;border:0;padding:8px 12px;min-height:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:#ececf0;border-radius:12px;padding:3px;margin-bottom:10px;max-width:420px}
+.seg button{border:0;background:none;min-height:38px;font-size:15px;border-radius:10px;padding:6px 8px}
+.seg button.sel{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 #tabbar{display:none}
 .morelist{display:grid;gap:8px;margin:4px 0 8px}
 .morelist button{display:flex;align-items:center;gap:12px;text-align:left;font-size:17px;padding:12px 14px}
@@ -193,7 +196,7 @@ details summary{cursor:pointer;padding:6px 0}
 <main id="main"><div class="card">Lade …</div></main>
 <nav id="tabbar"></nav>
 <div id="sheet"></div>
-<script src="app.js?v=30"></script>
+<script src="app.js?v=31"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
