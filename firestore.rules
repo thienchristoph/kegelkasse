@@ -43,7 +43,11 @@ service cloud.firestore {
     match /rounds/{id}  { allow read: if member(); allow create, update: if hasRole(['schrift', 'praes', 'admin']); allow delete: if hasRole(['praes', 'admin']); }
     match /offices/{id} { allow read: if member(); allow write: if hasRole(['admin']); }
     match /settings/{id} { allow read: if member(); allow write: if hasRole(['kass', 'admin']); }
-    match /members/{id}  { allow read: if member(); allow write: if hasRole(['kass', 'admin']); }
+    // Geburtstage (bday) darf nur der Admin setzen oder ändern
+    match /members/{id}  { allow read: if member();
+      allow create: if hasRole(['admin']) || (hasRole(['kass']) && !('bday' in request.resource.data));
+      allow update: if hasRole(['admin']) || (hasRole(['kass']) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['bday']));
+      allow delete: if hasRole(['admin', 'kass']); }
     match /catalog/{id}  { allow read: if member(); allow write: if hasRole(['kass', 'admin']); }
     match /guests/{id}   { allow read: if member(); allow write: if hasRole(['schrift', 'praes', 'admin']); }
     match /evenings/{id} {
