@@ -26,7 +26,7 @@ const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const today = () => new Date().toISOString().slice(0, 10);
 
 // ---------- Zustand (Spiegel der Datenbank) ----------
-const S = { members: [], catalog: [], settings: { beitrag: 1500, extra: 250, iban: "", bic: "" }, evenings: [], ledger: [], guests: {} };
+const S = { members: [], catalog: [], settings: { beitrag: 1500, extra: 250, iban: "", bic: "" }, evenings: [], ledger: [], guests: {}, rounds: [], offices: [] };
 let role = null, view = null, editEvening = null, loaded = {};
 const UI = { mode: null, active: null, statYear: null };
 let pending = false;
@@ -142,6 +142,8 @@ function startListeners() {
     track("evenings", s); renderSafe();
   }, onErr));
   unsubs.push(onSnapshot(collection(db, "ledger"), opt, s => { S.ledger = s.docs.map(d => ({ id: d.id, ...d.data() })); track("ledger", s); renderSafe(); }, onErr));
+  unsubs.push(onSnapshot(collection(db, "rounds"), opt, s => { S.rounds = s.docs.map(d => ({ id: d.id, ...d.data() })); loaded.rounds = true; autoRounds(); renderSafe(); }, e => console.warn("rounds", e)));
+  unsubs.push(onSnapshot(collection(db, "offices"), opt, s => { S.offices = s.docs.map(d => ({ id: d.id, ...d.data() })); loaded.offices = true; renderSafe(); }, e => console.warn("offices", e)));
   if (!isVertreter && OFFICERS.includes(role)) {
     const q = (role === "praes" || role === "admin") ? query(collection(db, "pins"), where("vertretung", "==", true))
       : query(collection(db, "pins"), where("vertretung", "==", true), where("role", "==", role));
@@ -246,6 +248,7 @@ function renderEvening(ev) {
     ${ev.guests.length ? `<ul class="entries">${ev.guests.map(g => `<li><span>${esc(S.guests[g.key] || g.key.slice(2))}</span>${editable && !ev.entries.some(e => e.key === g.key) ? `<button onclick="delGuest('${ev.id}','${g.key}')">Entfernen</button>` : ""}</li>`).join("")}</ul>` : ""}
   </div>
   ${summaryCard(ev)}
+  ${(role === "schrift" || role === "admin") && loaded.rounds ? roundsCard(true, ev.id) : ""}
   <div class="card row">
     ${ev.status === "offen" ? `<button class="pri" onclick="toDraft('${ev.id}')">Im Entwurf abschließen</button>` : ""}
     ${editEvening ? `<button onclick="back()">Zurück</button>` : ""}
@@ -340,6 +343,32 @@ function addGuest(evId) {
 }
 function delGuest(evId, key) { const ev = byId(evId); w(updateDoc(evRef(evId), { guests: ev.guests.filter(g => g.key !== key) })); }
 
+// ---------- Runden (Geburtstag, Zeitung …) ----------
+const openRounds = k => S.rounds.filter(r => r.key === k && !r.done);
+const roundLabel = r => r.reason + (r.note ? ` (${r.note})` : "");
+let autoDone = false;
+function autoRounds() {
+  if (autoDone || !loaded.rounds || !loaded.members || !["schrift", "praes", "admin"].includes(role) || isVertreter) return;
+  autoDone = true;
+  const since = S.settings.roundsSince || "2026-12-02", t = today();
+  for (let y = +since.slice(0, 4); y <= +t.slice(0, 4); y++) S.members.filter(m => m.active && m.bday).forEach(m => {
+    const d = `${y}-${m.bday}`, id = `bday-${m.id}-${y}`;
+    if (d >= since && d <= t && !S.rounds.some(r => r.id === id)) setDoc(doc(db, "rounds", id), { key: m.id, reason: "Geburtstag", note: "", date: d, auto: true, done: false }).catch(e => console.warn(e));
+  });
+}
+function roundsCard(forSchrift, evId) {
+  const people = activeMembers().map(m => [m.id, openRounds(m.id)]).filter(([, r]) => r.length);
+  const list = people.length ? `<ul class="entries">${people.map(([k, rs]) => rs.map(r => `<li><span><b>${esc(personName(k))}</b> – ${esc(roundLabel(r))} <span class="mut">${fmtDate(r.date)}</span></span><span>${forSchrift ? `<button class="ok" onclick="roundDone('${r.id}','${evId || ""}')">Runde gegeben</button>` : `<button onclick="roundDel('${r.id}')">Löschen</button>`}</span></li>`).join("")).join("")}</ul>` : '<p class="mut">Keine offenen Runden.</p>';
+  const done = forSchrift && evId ? S.rounds.filter(r => r.done && r.doneEv === evId) : [];
+  return `<div class="card"><h2>🍻 Offene Runden</h2>${list}${done.length ? `<p class="mut">Heute gegeben: ${done.map(r => `${esc(personName(r.key))} <button onclick="roundUndo('${r.id}')">Rückgängig</button>`).join(" · ")}</p>` : ""}
+  ${!forSchrift ? `<div class="row" style="margin-top:10px"><select id="rk">${activeMembers().map(m => `<option value="${m.id}">${esc(nick(m))}</option>`).join("")}</select><select id="rr"><option>Zeitung</option><option>Geburtstag</option><option>Sonstiges</option></select><input id="rn" class="grow" placeholder="Notiz (optional)"><button onclick="roundAdd()">Runde eintragen</button></div>
+  <p class="mut">Geburtstage trägt die App automatisch ein (Geburtstage pflegt der Kassierer unter „Mitglieder“).</p><p><button class="pri" onclick="makeRoundsPdf()">Runden-Liste als PDF</button></p>` : ""}</div>`;
+}
+function roundAdd() { w(setDoc(doc(db, "rounds", uid()), { key: $("#rk").value, reason: $("#rr").value, note: $("#rn").value.trim(), date: today(), auto: false, done: false })); toast("Runde eingetragen"); }
+function roundDone(id, evId) { w(updateDoc(doc(db, "rounds", id), { done: true, doneDate: today(), doneEv: evId || "" })); buzz(15); }
+function roundUndo(id) { w(updateDoc(doc(db, "rounds", id), { done: false, doneDate: "", doneEv: "" })); }
+function roundDel(id) { confirmBox("Diese Runde löschen?", "Löschen", () => w(deleteDoc(doc(db, "rounds", id)))); }
+
 // ---------- Präsident ----------
 function vPruefen() {
   if (editEvening) { const ev = byId(editEvening); if (ev) return renderEvening(ev); editEvening = null; }
@@ -350,6 +379,7 @@ function vPruefen() {
     <div class="card"><div class="row"><b class="grow">Abend ${fmtDate(ev.date)}</b><button onclick="edit('${ev.id}')">Prüfen / korrigieren</button>
     <button class="pri" onclick="askFinal('${ev.id}')">Final abschließen</button>${role === "admin" ? ` <button onclick="askDelete('${ev.id}')">Löschen</button>` : ""}</div>
     ${summaryCard(ev)}</div>`).join("") : '<p class="mut">Kein Abend wartet auf Prüfung.</p>'}</div>
+  ${loaded.rounds ? roundsCard(false) : ""}
   <div class="card"><h2>Abgeschlossene Abende</h2>${finals.length ? `<table>${finals.slice().reverse().map(ev => `<tr><td>${fmtDate(ev.date)}${ev.imported ? ' <span class="pill">aus Papierbogen</span>' : ""}</td><td class="r">${ev.imported ? (role === "admin" ? `<button onclick="askDelete('${ev.id}')">Löschen</button>` : "") : `<button class="pri" onclick="makePdf('${ev.date}')">PDF erstellen</button>`} ${ev === last ? `<button onclick="askUnfinal('${ev.id}')">Zurücknehmen</button>` : ""}</td></tr>`).join("")}</table>` : '<p class="mut">Noch keiner.</p>'}
   <p class="mut">Das PDF zeigt den offenen Stand je Person, so wie er gerade ist.</p></div>`;
 }
@@ -406,6 +436,29 @@ async function makePdf(date) {
   <p class="mut">IBAN: ${esc(S.settings.iban)} · BIC: ${esc(S.settings.bic)}</p></div>`);
 }
 function openPdf() { const a = document.createElement("a"); a.href = window._pdfUrl; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
+async function makeRoundsPdf() {
+  const date = nextDate();
+  const pdf = new jsPDF({ unit: "mm", format: "a4" });
+  pdf.setFont("helvetica", "bold"); pdf.setFontSize(15);
+  pdf.text(`Ausstehende Runden zum ${fmtDate(date)}`, 20, 38);
+  try { const img = await fetch("logo.png").then(r => r.blob()).then(b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); })); pdf.addImage(img, "PNG", 145, 18, 45, 35); } catch (e) { }
+  const rows = activeMembers().slice().sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first, "de")).map(m => [memberName(m), openRounds(m.id)]);
+  const x0 = 20, x1 = 100, x2 = 160, x3 = 190; let y = 60; const rh = 8.5;
+  pdf.setFillColor(217, 217, 217); pdf.rect(x0, y, x3 - x0, 13, "F");
+  pdf.setFontSize(12); pdf.text("Name", x0 + 1.5, y + 6); pdf.text("Ausstehende Runden", x1 + 1.5, y + 6); pdf.text("Gegeben?", (x2 + x3) / 2, y + 6, { align: "center" });
+  pdf.setLineWidth(.4); pdf.rect(x0, y, x3 - x0, 13);
+  [x1, x2].forEach(x => pdf.line(x, y, x, y + 13 + rows.length * rh));
+  y += 13; pdf.setFont("helvetica", "normal"); pdf.setFontSize(10);
+  rows.forEach(([n, rs]) => { pdf.rect(x0, y, x3 - x0, rh); pdf.setFontSize(11); pdf.text(n, x0 + 1.5, y + 5.8); pdf.setFontSize(10);
+    pdf.text(rs.length ? rs.map(r => r.reason + (r.note ? " (" + r.note + ")" : "")).join(", ").slice(0, 38) : "-", x1 + 1.5, y + 5.8);
+    pdf.rect((x2 + x3) / 2 - 1.6, y + 2.6, 3.2, 3.2); y += rh; });
+  const name = `${date.replace(/-/g, "_")}_Ausstehende_Runden.pdf`;
+  const blob = pdf.output("blob"), file = new File([blob], name, { type: "application/pdf" }), url = URL.createObjectURL(blob);
+  const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+  window._pdfFile = file; window._pdfUrl = url;
+  sheet(`<div class="row"><h2 class="grow" style="margin:0">Runden-Liste ist fertig</h2><button onclick="closeSheet()">Schließen</button></div><p class="mut">${esc(name)}</p>
+  <div class="row" style="margin:10px 0">${canShare ? `<button class="pri" onclick="sharePdf()">Teilen (z. B. WhatsApp)</button>` : ""}<button onclick="openPdf()">Öffnen</button><a href="${url}" download="${esc(name)}"><button>Herunterladen</button></a></div>`);
+}
 async function sharePdf() { try { await navigator.share({ files: [window._pdfFile], title: window._pdfFile.name }); } catch (e) { } }
 
 // ---------- Kassierer ----------
@@ -464,10 +517,15 @@ function catAdd() {
   w(setDoc(doc(db, "catalog", uid()), { name: n, amount: a ? toCents(a) : 0, free: !a, order }));
 }
 function vMitglieder() {
-  $("#main").innerHTML = `<div class="card"><h2>Mitglieder</h2><table>${S.members.slice().sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first, "de")).map(m => `<tr><td>${esc(memberName(m))}</td><td><input value="${esc(m.nick || "")}" placeholder="${esc(nick(m))}" onchange="setNick('${m.id}',this.value)" style="width:110px" aria-label="Rufname"></td><td class="r"><button onclick="toggleMem('${m.id}')">${m.active ? "Deaktivieren" : "Aktivieren"}</button></td></tr>`).join("")}</table>
-  <p class="mut">Der Rufname wird überall in der App angezeigt (leer = erster Vorname). Im PDF steht weiterhin „Nachname, Vorname“.</p>
+  $("#main").innerHTML = `<div class="card"><h2>Mitglieder</h2><table>${S.members.slice().sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first, "de")).map(m => `<tr><td>${esc(memberName(m))}</td><td><input value="${esc(m.nick || "")}" placeholder="${esc(nick(m))}" onchange="setNick('${m.id}',this.value)" style="width:110px" aria-label="Rufname"></td><td><input value="${m.bday ? m.bday.split("-").reverse().join(".") + "." : ""}" placeholder="Geb. TT.MM." onchange="setBday('${m.id}',this.value)" style="width:105px" inputmode="numeric" aria-label="Geburtstag"></td><td class="r"><button onclick="toggleMem('${m.id}')">${m.active ? "Deaktivieren" : "Aktivieren"}</button></td></tr>`).join("")}</table>
+  <p class="mut">Geburtstag nur mit Tag und Monat – die App trägt am Geburtstag automatisch eine Runde ein. Der Rufname wird überall in der App angezeigt (leer = erster Vorname). Im PDF steht weiterhin „Nachname, Vorname“.</p>
   <div class="row" style="margin-top:10px"><input id="ml" placeholder="Nachname" class="grow"><input id="mf" placeholder="Vorname" class="grow"><button onclick="addMem()">Hinzufügen</button></div>
   <p class="mut">Deaktivierte Mitglieder erscheinen nicht mehr an neuen Abenden und nicht im PDF.</p></div>`;
+}
+function setBday(id, v) {
+  const m = v.trim().match(/^(\d{1,2})\.(\d{1,2})\.?$/);
+  if (v.trim() && !m) return toast("Bitte als TT.MM. eingeben, z. B. 24.03.");
+  w(updateDoc(doc(db, "members", id), { bday: m ? `${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "" }));
 }
 function setNick(id, v) { w(updateDoc(doc(db, "members", id), { nick: v.trim() })); }
 function toggleMem(id) { const m = S.members.find(x => x.id === id); w(updateDoc(doc(db, "members", id), { active: !m.active })); }
@@ -522,6 +580,8 @@ function vStatistik() {
   add("🛋️", "Teuerstes Fernbleiben", champ((k, p) => p.fehltKosten), v => `${eur(v)} Höchststrafe fürs Fehlen`);
   add("🏠", "Stammgast", champ((k, p) => p.abende), v => `${v} von ${evs.length} Abenden dabei`);
   add("⏰", "Zinszahler des Jahres", champ(k => extra[k] || 0), v => `${v}× Extrastrafe fürs Nichtzahlen`);
+  const rc = {}; S.rounds.filter(r => r.done && (Y === "alle" || (r.doneDate || r.date || "").startsWith(Y))).forEach(r => rc[r.key] = (rc[r.key] || 0) + 1);
+  add("🍻", "Rundenkönig", champ(k => rc[k] || 0), v => `${v}× eine Runde gegeben`);
   const avgStraf = Math.round(strafSum / evs.length);
   const bier = Math.floor(strafSum / 250);
   const ranking = people.map(([k, p]) => [nm(k), p.straf, p.abende ? `⌀ ${eur(Math.round(p.straf / p.abende))}` : ""]).sort((a, b) => b[1] - a[1]);
@@ -540,6 +600,7 @@ function vStatistik() {
   <div class="card"><h2>Strafen pro Kegler</h2>${bars(ranking, eur)}</div>
   <div class="card"><h2>Anwesenheit</h2>${bars(att, v => v + " %", 100)}</div>
   <div class="card"><h2>Häufigste Strafen</h2>${bars(topCats, v => v + "×")}</div>
+  ${S.offices.length ? `<div class="card"><h2>🏛️ Ämter-Chronik</h2>${officesHtml(false)}</div>` : ""}
   <p class="mut">Grundlage: final abgeschlossene Abende, inkl. aus Papierbögen übernommener Abende. Abwesende zählen mit der Höchststrafe des Abends.</p>`;
 }
 
@@ -583,6 +644,11 @@ async function vAdmin() {
   <div class="row"><select id="pr">${Object.entries(ROLES).map(([k, r]) => `<option value="${k}">${r}</option>`).join("")}</select><input id="pn" inputmode="numeric" placeholder="Neue PIN" class="grow"><button class="pri" onclick="setPin()">Setzen</button></div></div>
   <div class="card"><h2>Per WhatsApp einladen</h2><p class="mut">Der Empfänger ist mit einem Tipp dauerhaft in der gewählten Rolle angemeldet. Der Link wirkt wie die PIN – Amtsträger-Einladungen nur direkt an die Person schicken, nicht in die Gruppe.</p>
   <div class="row"><select id="ir">${["mitglied", "schrift", "praes", "kass"].map(k => `<option value="${k}">${ROLES[k]}</option>`).join("")}</select><button class="ok" onclick="invite()">Einladung erstellen</button></div><div id="invout"></div></div>
+  ${!loaded.offices ? "" : `<div class="card"><h2>🏛️ Ämter-Chronik pflegen</h2>
+  <div class="row"><input id="oa" list="amtlist" placeholder="Amt" style="width:150px"><datalist id="amtlist">${[...new Set(["Präsident", "Schriftführer", "Kassierer", ...S.offices.map(o => o.amt)])].map(a => `<option value="${esc(a)}">`).join("")}</datalist>
+  <input id="op" list="perslist" placeholder="Name" class="grow"><datalist id="perslist">${S.members.map(m => `<option value="${esc(nick(m))}">`).join("")}</datalist>
+  <input id="of" inputmode="numeric" placeholder="von (Jahr)" style="width:100px"><input id="ot" inputmode="numeric" placeholder="bis (leer = heute)" style="width:130px"><button onclick="officeAdd()">Eintragen</button></div>
+  ${officesHtml(true)}</div>`}
   <div class="card"><h2>Alle Geräte abmelden</h2><p class="mut">Meldet alle Geräte ab, z. B. beim Ämterwechsel. Du bleibst angemeldet.</p><button onclick="kickAll()">Alle anderen abmelden</button></div>`;
 }
 async function setPin() {
@@ -594,6 +660,18 @@ async function setPin() {
     b.set(doc(db, "pins", p), { role: r }); await b.commit(); $("#pn").value = ""; toast(`PIN für ${ROLES[r]} geändert`);
   } catch (e) { console.error(e); toast("Fehler beim Speichern"); }
 }
+function officesHtml(edit) {
+  if (!S.offices.length) return '<p class="mut">Noch keine Einträge.</p>';
+  const order = ["Präsident", "Schriftführer", "Kassierer"];
+  const amts = [...new Set(S.offices.map(o => o.amt))].sort((a, b) => ((order.indexOf(a) + 1) || 99) - ((order.indexOf(b) + 1) || 99) || a.localeCompare(b, "de"));
+  return amts.map(a => `<h3 style="margin:12px 0 4px;font-size:15px">${esc(a)}</h3><table>${S.offices.filter(o => o.amt === a).sort((x, y) => (y.from || "").localeCompare(x.from || "")).map(o => `<tr><td>${esc(o.name)}${!o.to ? ' <span class="pill final">aktuell</span>' : ""}</td><td class="r" style="white-space:nowrap">${esc(o.from || "?")} – ${esc(o.to || "heute")}</td>${edit ? `<td class="r"><button onclick="officeDel('${o.id}')">✕</button></td>` : ""}</tr>`).join("")}</table>`).join("");
+}
+function officeAdd() {
+  const amt = $("#oa").value.trim(), name = $("#op").value.trim(), from = $("#of").value.trim(), to = $("#ot").value.trim();
+  if (!amt || !name) return toast("Amt und Name angeben");
+  w(setDoc(doc(db, "offices", uid()), { amt, name, from, to })); $("#op").value = ""; $("#of").value = ""; $("#ot").value = "";
+}
+function officeDel(id) { confirmBox("Diesen Eintrag aus der Chronik löschen?", "Löschen", () => w(deleteDoc(doc(db, "offices", id)))); }
 async function invite() {
   const r = $("#ir").value;
   try {
@@ -654,7 +732,7 @@ async function setupSeed(pins) {
 }
 
 // ---------- Start ----------
-Object.assign(window, { closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite });
+Object.assign(window, { closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite, roundAdd, roundDone, roundUndo, roundDel, makeRoundsPdf, setBday, officeAdd, officeDel });
 $("#roleBtn").onclick = openLogin;
 let linkLogin = null;
 { const m = location.hash.match(/^#v-(schrift|kass)-(\d{4,})$/); if (m) { linkLogin = { r: m[1], pin: m[2], v: true }; history.replaceState(null, "", location.pathname); }

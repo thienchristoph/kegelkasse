@@ -40,6 +40,8 @@ service cloud.firestore {
     }
     // Terminplan (nur Datum, Rhythmus, Uhrzeit) – öffentlich lesbar für das Kalender-Abo
     match /public/{id} { allow read: if true; allow write: if hasRole(['kass', 'admin']); }
+    match /rounds/{id}  { allow read: if member(); allow create, update: if hasRole(['schrift', 'praes', 'admin']); allow delete: if hasRole(['praes', 'admin']); }
+    match /offices/{id} { allow read: if member(); allow write: if hasRole(['admin']); }
     match /settings/{id} { allow read: if member(); allow write: if hasRole(['kass', 'admin']); }
     match /members/{id}  { allow read: if member(); allow write: if hasRole(['kass', 'admin']); }
     match /catalog/{id}  { allow read: if member(); allow write: if hasRole(['kass', 'admin']); }
