@@ -496,7 +496,7 @@ function vKatalog() {
   <button class="pri" onclick="saveSettings()">Speichern</button></div>
   <div class="card"><h2>Datensicherung</h2><p class="mut">Lädt alle Daten als Excel-Datei herunter: Mitglieder, Strafenkatalog, alle Abende mit jeder einzelnen Strafe, Buchungen und Einstellungen. Am besten nach jedem Kegelabend einmal sichern.</p><button onclick="exportXlsx()">Excel-Sicherung herunterladen</button></div>
   <div class="card"><h2>Strafenkatalog</h2><div class="list">
-  ${S.catalog.map(c => `<div class="crow"><input class="nm" value="${esc(c.name)}" onchange="catSet('${c.id}','name',this.value)" aria-label="Strafe">${c.free ? '<span class="mut fr">frei</span>' : `<input class="amt" inputmode="decimal" value="${v(c.amount)}" onchange="catSet('${c.id}','amount',this.value)" aria-label="Betrag">`}<button class="x" onclick="catDel('${c.id}')" aria-label="Entfernen">✕</button></div>`).join("")}</div>
+  ${S.catalog.map(c => `<div class="crow"><textarea class="nm" rows="${c.name.length > 20 ? 2 : 1}" onchange="catSet('${c.id}','name',this.value.replace(/\s+/g, ' ').trim())" aria-label="Strafe">${esc(c.name)}</textarea>${c.free ? '<span class="mut fr">frei</span>' : `<input class="amt" inputmode="decimal" value="${v(c.amount)}" onchange="catSet('${c.id}','amount',this.value)" aria-label="Betrag">`}<button class="x" onclick="catDel('${c.id}')" aria-label="Entfernen">✕</button></div>`).join("")}</div>
   <div class="row" style="margin-top:12px"><input id="cn" class="grow" placeholder="Neue Strafe"><input id="ca" inputmode="decimal" placeholder="€ (leer = frei)" style="width:130px"><button onclick="catAdd()">Hinzufügen</button></div></div>`;
 }
 function exportXlsx() {
