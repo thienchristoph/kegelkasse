@@ -113,7 +113,7 @@ async function doLogin(r, pin, vertr) {
     const p = setDoc(doc(db, "sessions", auth.currentUser.uid), { role: r, pin, at: Date.now() });
     await Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 12000))]);
     role = r; isVertreter = vertr;
-    try { localStorage.setItem("kk-role", role); localStorage.setItem("kk-vertr", vertr ? "1" : "0"); } catch (e) { }
+    try { localStorage.setItem("kk-role", role); localStorage.setItem("kk-vertr", vertr ? "1" : "0"); if (r === "mitglied") localStorage.setItem("kk-clubpin", pin); } catch (e) { }
     closeSheet(); view = null; startListeners(); render(); toast(vertr ? `Als Vertretung angemeldet: ${ROLES[role]}` : `Angemeldet als ${ROLES[role]}`);
   } catch (e) {
     console.error(e); toast(e.message === "timeout" ? "Keine Verbindung – bitte später erneut" : vertr ? "Vertretung ist abgelaufen oder beendet" : "PIN falsch");
@@ -196,6 +196,15 @@ function nextDate() {
 const ICS = "thienchristoph.github.io/kegelkasse/kegeltermine.ics";
 const calCard = () => `<div class="card"><h2>📅 Kegeltermine im eigenen Kalender</h2><p class="mut">Einmal abonnieren – die Termine erscheinen im Handykalender und passen sich bei Änderungen von selbst an.</p>
   <div class="row"><a href="webcal://${ICS}"><button class="pri">iPhone / Outlook</button></a><a href="https://calendar.google.com/calendar/render?cid=${encodeURIComponent("webcal://" + ICS)}" target="_blank" rel="noopener"><button>Google-Kalender</button></a><button onclick="copyCal()">Link kopieren</button></div></div>`;
+const APP = "https://thienchristoph.github.io/kegelkasse/";
+const wa = text => `https://wa.me/?text=${encodeURIComponent(text)}`;
+const shareText = "Hier ist unsere Kegelkasse vom KC Red Snapper: " + APP + " – öffnen und im Browser-Menü „Zum Startbildschirm hinzufügen“. Anmelden mit der Rolle „Mitglied“ und unserer Club-PIN.";
+const sharePinText = pin => "Hier ist unsere Kegelkasse vom KC Red Snapper. Einfach hier tippen, dann bist du direkt als Mitglied angemeldet: " + APP + "#login-mitglied-" + pin + " – danach im Browser-Menü „Zum Startbildschirm hinzufügen“. Bitte nur im Club weitergeben.";
+function clubPin() { try { return localStorage.getItem("kk-clubpin"); } catch (e) { return null; } }
+const shareCard = () => { const pin = role === "mitglied" ? clubPin() : null;
+  return `<div class="card"><h2>📲 App teilen</h2><p class="mut">Schick die Kegelkasse per WhatsApp an andere Clubmitglieder.</p>
+  <div class="row"><a href="${wa(shareText)}" target="_blank" rel="noopener"><button class="ok">Link per WhatsApp</button></a>${pin ? `<a href="${wa(sharePinText(pin))}" target="_blank" rel="noopener"><button>Mit direkter Anmeldung</button></a>` : ""}</div>
+  ${pin ? `<p class="mut">„Mit direkter Anmeldung“ enthält die Club-PIN – nur an Clubmitglieder schicken.</p>` : ""}</div>`; };
 async function copyCal() { try { await navigator.clipboard.writeText("https://" + ICS); toast("Kalender-Link kopiert"); } catch (e) { toast("https://" + ICS); } }
 const fmtLong = d => new Date(d + "T12:00:00").toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
 function vAbend() {
@@ -477,7 +486,7 @@ function vStatistik() {
   const Y = UI.statYear;
   const evs = S.evenings.filter(e => e.status === "final" && (Y === "alle" || e.date.startsWith(Y)));
   const sel = `<div class="row" style="margin-bottom:12px">${years.map(y => `<button class="${y === Y ? "sel" : ""}" onclick="setStatYear('${y}')">${y}</button>`).join("")}<button class="${Y === "alle" ? "sel" : ""}" onclick="setStatYear('alle')">Gesamt</button></div>`;
-  if (!evs.length) { $("#main").innerHTML = `<div class="hi">🎳 Nächstes Kegeln: <b>${fmtLong(nextDate())}, ${esc(S.settings.start || "20:00")} Uhr</b></div>${calCard()}<div class="card"><h2>Statistik</h2>${sel}<p class="mut">Noch keine abgeschlossenen Kegelabende in diesem Zeitraum. Die Statistik füllt sich nach dem ersten final abgeschlossenen Abend.</p></div>`; return; }
+  if (!evs.length) { $("#main").innerHTML = `<div class="hi">🎳 Nächstes Kegeln: <b>${fmtLong(nextDate())}, ${esc(S.settings.start || "20:00")} Uhr</b></div>${calCard()}${shareCard()}<div class="card"><h2>Statistik</h2>${sel}<p class="mut">Noch keine abgeschlossenen Kegelabende in diesem Zeitraum. Die Statistik füllt sich nach dem ersten final abgeschlossenen Abend.</p></div>`; return; }
   const mem = S.members.slice();
   const P = {}; const get = k => P[k] || (P[k] = { straf: 0, abende: 0, fehlt: 0, fehltKosten: 0, best: 0, bestDate: "", cats: {} });
   const catTotals = {}; let strafSum = 0, beitragSum = 0, anwesendSum = 0;
@@ -518,7 +527,7 @@ function vStatistik() {
   const ranking = people.map(([k, p]) => [nm(k), p.straf, p.abende ? `⌀ ${eur(Math.round(p.straf / p.abende))}` : ""]).sort((a, b) => b[1] - a[1]);
   const att = people.map(([k, p]) => [nm(k), Math.round(p.abende / evs.length * 100), `${p.abende}/${evs.length}`]).sort((a, b) => b[1] - a[1]);
   const topCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  $("#main").innerHTML = `<div class="hi">🎳 Nächstes Kegeln: <b>${fmtLong(nextDate())}, ${esc(S.settings.start || "20:00")} Uhr</b></div>${calCard()}<div class="card"><h2>Statistik</h2>${sel}
+  $("#main").innerHTML = `<div class="hi">🎳 Nächstes Kegeln: <b>${fmtLong(nextDate())}, ${esc(S.settings.start || "20:00")} Uhr</b></div>${calCard()}${shareCard()}<div class="card"><h2>Statistik</h2>${sel}
     <div class="cats" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
       <div class="card" style="margin:0"><div class="mut">Kegelabende</div><b style="font-size:24px">${evs.length}</b></div>
       <div class="card" style="margin:0"><div class="mut">Strafen gesamt</div><b style="font-size:24px">${eur(strafSum)}</b></div>
@@ -572,6 +581,8 @@ function endV(pin) { confirmBox("Vertretung jetzt beenden? Der Vertreter wird so
 async function vAdmin() {
   $("#main").innerHTML = `<div class="card"><h2>PINs ändern</h2><p class="mut">Neue PIN für eine Rolle setzen (mindestens 4 Ziffern). Die alte PIN wird sofort ungültig, wer damit angemeldet ist, wird abgemeldet.</p>
   <div class="row"><select id="pr">${Object.entries(ROLES).map(([k, r]) => `<option value="${k}">${r}</option>`).join("")}</select><input id="pn" inputmode="numeric" placeholder="Neue PIN" class="grow"><button class="pri" onclick="setPin()">Setzen</button></div></div>
+  <div class="card"><h2>Per WhatsApp einladen</h2><p class="mut">Der Empfänger ist mit einem Tipp dauerhaft in der gewählten Rolle angemeldet. Der Link wirkt wie die PIN – Amtsträger-Einladungen nur direkt an die Person schicken, nicht in die Gruppe.</p>
+  <div class="row"><select id="ir">${["mitglied", "schrift", "praes", "kass"].map(k => `<option value="${k}">${ROLES[k]}</option>`).join("")}</select><button class="ok" onclick="invite()">Einladung erstellen</button></div><div id="invout"></div></div>
   <div class="card"><h2>Alle Geräte abmelden</h2><p class="mut">Meldet alle Geräte ab, z. B. beim Ämterwechsel. Du bleibst angemeldet.</p><button onclick="kickAll()">Alle anderen abmelden</button></div>`;
 }
 async function setPin() {
@@ -582,6 +593,18 @@ async function setPin() {
     all.docs.forEach(d => { if (d.data().role === r && !d.data().vertretung) b.delete(d.ref); });
     b.set(doc(db, "pins", p), { role: r }); await b.commit(); $("#pn").value = ""; toast(`PIN für ${ROLES[r]} geändert`);
   } catch (e) { console.error(e); toast("Fehler beim Speichern"); }
+}
+async function invite() {
+  const r = $("#ir").value;
+  try {
+    const all = await getDocs(collection(db, "pins"));
+    const p = all.docs.find(d => d.data().role === r && !d.data().vertretung);
+    if (!p) return toast("Für diese Rolle ist keine PIN gesetzt");
+    const link = APP + "#login-" + r + "-" + p.id;
+    const text = r === "mitglied" ? sharePinText(p.id)
+      : `Hallo! Du bist jetzt ${ROLES[r]} in unserer Kegelkasse vom KC Red Snapper. Einfach hier tippen, dann bist du direkt angemeldet: ${link} – danach im Browser-Menü „Zum Startbildschirm hinzufügen“. Bitte den Link nicht weiterleiten.`;
+    $("#invout").innerHTML = `<div class="row" style="margin-top:10px"><a href="${wa(text)}" target="_blank" rel="noopener"><button class="pri">Einladung als ${ROLES[r]} per WhatsApp senden</button></a></div>`;
+  } catch (e) { console.error(e); toast("Fehler beim Lesen der PINs"); }
 }
 async function kickAll() {
   try {
@@ -631,10 +654,11 @@ async function setupSeed(pins) {
 }
 
 // ---------- Start ----------
-Object.assign(window, { closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx });
+Object.assign(window, { closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite });
 $("#roleBtn").onclick = openLogin;
 let linkLogin = null;
-{ const m = location.hash.match(/^#v-(schrift|kass)-(\d{4,})$/); if (m) { linkLogin = { r: m[1], pin: m[2] }; history.replaceState(null, "", location.pathname); } }
+{ const m = location.hash.match(/^#v-(schrift|kass)-(\d{4,})$/); if (m) { linkLogin = { r: m[1], pin: m[2], v: true }; history.replaceState(null, "", location.pathname); }
+  const n = location.hash.match(/^#login-(mitglied|schrift|praes|kass)-(\d{4,})$/); if (n) { linkLogin = { r: n[1], pin: n[2], v: false }; history.replaceState(null, "", location.pathname); } }
 try { role = localStorage.getItem("kk-role"); } catch (e) { }
 onAuthStateChanged(auth, async u => {
   if (u && role) {
@@ -642,6 +666,6 @@ onAuthStateChanged(auth, async u => {
     catch (e) { startListeners(); } // offline: Rolle aus dem Gerätespeicher
   } else if (!u) role = null;
   syncBar(); render();
-  if (linkLogin) { const l = linkLogin; linkLogin = null; await doLogin(l.r, l.pin, true); }
+  if (linkLogin) { const l = linkLogin; linkLogin = null; await doLogin(l.r, l.pin, l.v); }
 });
 syncBar(); render();
