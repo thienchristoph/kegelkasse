@@ -54,14 +54,15 @@ service cloud.firestore {
       allow read: if member();
       allow create: if hasRole(['schrift', 'admin']) && request.resource.data.status == 'offen';
       allow update: if hasRole(['praes', 'admin'])
-                    || (hasRole(['schrift']) && resource.data.status == 'offen' && request.resource.data.status in ['offen', 'entwurf']);
+                    || (hasRole(['schrift']) && resource.data.status == 'offen' && request.resource.data.status in ['offen', 'entwurf'])
+                    || (hasRole(['kass']) && resource.data.status != 'final' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid']));
       allow delete: if hasRole(['admin']);
     }
     match /ledger/{id} {
       allow read: if member();
-      allow create: if (hasRole(['praes', 'admin']) && request.resource.data.type in ['abend', 'extra'])
+      allow create: if (hasRole(['praes', 'admin']) && request.resource.data.type in ['abend', 'extra', 'bar'])
                     || (hasRole(['kass', 'admin']) && request.resource.data.type in ['zahlung', 'start']);
-      allow delete: if (hasRole(['praes', 'admin']) && resource.data.type in ['abend', 'extra'])
+      allow delete: if (hasRole(['praes', 'admin']) && resource.data.type in ['abend', 'extra', 'bar'])
                     || (hasRole(['kass', 'admin']) && resource.data.type in ['zahlung', 'start']);
     }
   }

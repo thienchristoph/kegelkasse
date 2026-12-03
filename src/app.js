@@ -283,11 +283,24 @@ function renderEvening(ev) {
 function toDraft(id) {
   confirmBox("Abend im Entwurf abschließen? Danach kann nur noch der Präsident ändern.", "Im Entwurf abschließen", () => { w(updateDoc(evRef(id), { status: "entwurf" })); toast("An Präsident übergeben"); });
 }
-function summaryCard(ev) {
-  const ch = eveningCharges(ev), sum = ch.reduce((a, c) => a + c.total, 0);
-  return `<div class="card"><h2>Abrechnung des Abends</h2><table><tr><th>Name</th><th class="r">Beitrag</th><th class="r">Strafen</th><th class="r">Gesamt</th></tr>
-  ${ch.map(c => `<tr><td>${esc(personName(c.key))}${c.abs ? ' <span class="pill">abwesend</span>' : ""}</td><td class="r nw">${eur(S.settings.beitrag)}</td><td class="r nw">${eur(c.straf)}</td><td class="r nw"><b>${eur(c.total)}</b></td></tr>`).join("")}
-  <tr class="tsum"><td>Summe</td><td></td><td></td><td class="r nw">${eur(sum)}</td></tr></table></div>`;
+function canPaid(ev) {
+  if (ev.status === "final") return false;
+  if (role === "schrift") return ev.status === "offen";
+  return ["praes", "kass", "admin"].includes(role);
+}
+function summaryCard(ev, title) {
+  const ch = eveningCharges(ev), sum = ch.reduce((a, c) => a + c.total, 0), paid = ev.paid || {}, ed = canPaid(ev);
+  const anyPaid = ch.some(c => paid[c.key]), showCol = ed || anyPaid;
+  const open = ch.filter(c => !paid[c.key]).reduce((a, c) => a + c.total, 0);
+  return `<div class="card"><h2>${title || "Abrechnung des Abends"}</h2>${ed ? '<p class="mut">Wer schon bar bezahlt hat, mit „offen“ → „bar bezahlt“ markieren. Beim finalen Abschluss wird die Zahlung gleich mitgebucht.</p>' : ""}<div class="tbl"><table><tr><th>Name</th><th class="r">Beitrag</th><th class="r">Strafen</th><th class="r">Gesamt</th>${showCol ? '<th class="r">Bar</th>' : ""}</tr>
+  ${ch.map(c => `<tr><td>${esc(personName(c.key))}${c.abs ? ' <span class="pill">abwesend</span>' : ""}</td><td class="r nw">${eur(S.settings.beitrag)}</td><td class="r nw">${eur(c.straf)}</td><td class="r nw"><b>${eur(c.total)}</b></td>${showCol ? `<td class="r">${ed ? `<button class="sm ${paid[c.key] ? "ok" : ""}" onclick="togglePaid('${ev.id}','${c.key}')">${paid[c.key] ? "✓ bezahlt" : "offen"}</button>` : paid[c.key] ? '<span class="pill final">bezahlt</span>' : ""}</td>` : ""}</tr>`).join("")}
+  <tr class="tsum"><td>Summe</td><td></td><td></td><td class="r nw">${eur(sum)}</td>${showCol ? "<td></td>" : ""}</tr>
+  ${anyPaid ? `<tr><td colspan="3" class="mut">davon noch offen</td><td class="r nw"><b>${eur(open)}</b></td>${showCol ? "<td></td>" : ""}</tr>` : ""}</table></div></div>`;
+}
+function togglePaid(evId, key) {
+  const ev = byId(evId); if (!ev || !canPaid(ev)) return;
+  const paid = { ...(ev.paid || {}) }; if (paid[key]) delete paid[key]; else paid[key] = true;
+  ev.paid = paid; w(updateDoc(evRef(evId), { paid })); buzz(10); render();
 }
 const press = (evId, k, c) => `data-ev="${evId}" data-k="${k}" data-c="${c}" onpointerdown="pd(event)" oncontextmenu="return false"`;
 function gridHtml(ev, pres, ed) {
@@ -424,7 +437,11 @@ function finalize(ev) {
   const b = writeBatch(db);
   const keys = new Set(S.ledger.map(e => e.key));
   keys.forEach(k => { if (balance(k) > 0) b.set(doc(db, "ledger", uid()), { key: k, date: ev.date, type: "extra", amount: S.settings.extra, text: "Extrastrafe (nicht gezahlt)", ev: ev.id }); });
-  eveningCharges(ev).forEach(c => b.set(doc(db, "ledger", uid()), { key: c.key, date: ev.date, type: "abend", amount: c.total, text: c.abs ? "Abwesend: Beitrag + Höchststrafe" : "Beitrag + Strafen", ev: ev.id }));
+  const paid = ev.paid || {};
+  eveningCharges(ev).forEach(c => {
+    b.set(doc(db, "ledger", uid()), { key: c.key, date: ev.date, type: "abend", amount: c.total, text: c.abs ? "Abwesend: Beitrag + Höchststrafe" : "Beitrag + Strafen", ev: ev.id });
+    if (paid[c.key]) b.set(doc(db, "ledger", uid()), { key: c.key, date: ev.date, type: "bar", amount: -c.total, text: "Bar bezahlt am Abend", ev: ev.id, at: Date.now() });
+  });
   b.update(evRef(ev.id), { status: "final" });
   w(b.commit()); toast("Final abgeschlossen");
 }
@@ -493,11 +510,12 @@ async function sharePdf() { try { await navigator.share({ files: [window._pdfFil
 // ---------- Kassierer ----------
 function vOffen() {
   const keys = activeMembers().map(m => m.id).concat(Object.keys(S.guests));
-  const rows = keys.map(k => ({ k, b: balance(k), paid: S.ledger.filter(e => e.key === k && e.type === "zahlung").sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-1)[0] })).filter(r => r.b > 0 || r.paid);
+  const rows = keys.map(k => ({ k, b: balance(k), paid: S.ledger.filter(e => e.key === k && (e.type === "zahlung" || e.type === "bar")).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-1)[0] })).filter(r => r.b > 0 || r.paid);
   const total = rows.reduce((a, r) => a + Math.max(0, r.b), 0);
-  $("#main").innerHTML = `<div class="card"><h2>Offene Beträge</h2><p class="mut">Nach Kontoauszug abhaken. Wer beim nächsten finalen Abschluss noch offen ist, bekommt die Extrastrafe (${eur(S.settings.extra)}).</p>
+  const pend = S.evenings.filter(e => e.status === "entwurf");
+  $("#main").innerHTML = `${pend.map(e => summaryCard(e, `Abend ${fmtDate(e.date)} – schon bar bezahlt?`)).join("")}<div class="card"><h2>Offene Beträge</h2><p class="mut">Nach Kontoauszug abhaken. Wer beim nächsten finalen Abschluss noch offen ist, bekommt die Extrastrafe (${eur(S.settings.extra)}).</p>
   <table><tr><th>Name</th><th class="r">Offen</th><th></th></tr>${rows.map(r => `<tr><td>${esc(personName(r.k))}</td><td class="r">${r.b > 0 ? eur(r.b) : "–"}</td>
-  <td class="r">${r.b > 0 ? `<button class="ok" onclick="pay('${r.k}')">Bezahlt</button>` : `<span class="mut">bezahlt ${eur(-r.paid.amount)}</span> <button onclick="unpay('${r.paid.id}')">Rückgängig</button>`}</td></tr>`).join("")}
+  <td class="r">${r.b > 0 ? `<button class="ok" onclick="pay('${r.k}')">Bezahlt</button>` : r.paid.type === "bar" ? `<span class="mut">bar bezahlt ${eur(-r.paid.amount)}</span>` : `<span class="mut">bezahlt ${eur(-r.paid.amount)}</span> <button onclick="unpay('${r.paid.id}')">Rückgängig</button>`}</td></tr>`).join("")}
   <tr class="tsum"><td>Summe offen</td><td class="r nw">${eur(total)}</td><td></td></tr></table></div>
   <div class="card"><h2>Anfangssaldo / Korrektur</h2><p class="mut">Einmalig beim Start oder für Korrekturen. Positiv = schuldet, negativ = Guthaben.</p>
   <div class="row"><select id="sk">${activeMembers().map(m => `<option value="${m.id}">${esc(nick(m))} (${esc(memberName(m))})</option>`).join("")}</select><input id="sa" inputmode="decimal" placeholder="Betrag €" style="width:110px"><button onclick="addStart()">Buchen</button></div>
@@ -802,7 +820,7 @@ async function setupSeed(pins) {
 }
 
 // ---------- Start ----------
-Object.assign(window, { moreMenu, closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite, roundAdd, roundDone, roundUndo, roundDel, makeRoundsPdf, setBday, officeAdd, officeDel, delMember, cleanGuests });
+Object.assign(window, { togglePaid, moreMenu, closeSheet, runConfirm, pickRole, login, logout, go, newEvening, setMode, setActive, back, edit, toDraft, pd, delE, freeDlg, addFreeE, toggleAbs, addGuest, delGuest, askFinal, askUnfinal, makePdf, sharePdf, openPdf, askDelete, pay, unpay, addStart, saveSettings, catSet, catDel, catAdd, toggleMem, addMem, setPin, kickAll, setupSeed, createV, shareV, endV, setStatYear, importSheet, setNick, copyCal, exportXlsx, invite, roundAdd, roundDone, roundUndo, roundDel, makeRoundsPdf, setBday, officeAdd, officeDel, delMember, cleanGuests });
 $("#roleBtn").onclick = openLogin;
 let linkLogin = null;
 { const m = location.hash.match(/^#v-(schrift|kass)-(\d{4,})$/); if (m) { linkLogin = { r: m[1], pin: m[2], v: true }; history.replaceState(null, "", location.pathname); }
